@@ -1611,6 +1611,13 @@ function drawScope(){
     ctx.fillText(dAlarm, fits ? x1 : 10, fits ? 8 : ((solo || icaoRanges.n) ? 40 : 24));
     ctx.font = '12px ui-monospace, monospace'; setFill(colors.text);
   }
+  // the disclaimer: small and grey in the lower left corner
+  ctx.save();
+  ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  const dark = !document.body.classList.contains('theme-gray');
+  ctx.fillStyle = dark ? 'rgba(150,150,150,0.75)' : 'rgba(80,80,80,0.75)';
+  ctx.fillText('Research display - not for air traffic control', 8, h - 6);
+  ctx.restore();
 
   window.labelBoxes = [];
   const ts = labelStyle === 'topsky' && typeof Topsky !== 'undefined' && tsUi;
