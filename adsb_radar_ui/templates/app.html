@@ -96,6 +96,17 @@
   <div id="wxBodyM" class="app-pbody app-wx">Loading…</div>
 </section>
 
+<section id="vSearch" class="app-page" hidden>
+  <div class="app-pbar fs-abar">
+    <form class="app-wx-form fs-aform" autocomplete="off" onsubmit="return false"><input id="fsQuery" type="search" enterkeyhint="search" autocapitalize="characters" spellcheck="false" placeholder="REG, ICAO24, callsign, *" aria-label="Registration, ICAO24 or callsign"><button type="button" id="fsGo">Search</button></form>
+    <span class="app-seg"><button type="button" data-fsmode="today">TODAY</button><button type="button" data-fsmode="day">DAY</button><button type="button" data-fsmode="range">RANGE</button><button type="button" data-fsmode="all">ALL</button></span>
+    <span class="fs-when" id="fsWhenDay" hidden></span>
+    <span class="fs-when" id="fsWhenRange" hidden></span>
+  </div>
+  <div id="fsCount" class="app-cnt"></div>
+  <div id="fsBody" class="app-pbody">Loading…</div>
+</section>
+
 <section id="vNews" class="app-page" hidden>
   <div id="newsBody" class="app-pbody app-news">Loading…</div>
 </section>
@@ -113,7 +124,8 @@
     <button type="button" class="app-tile" id="appReplayTile"><b>Replay</b><small>the last 30 days</small></button>
     <button type="button" class="app-tile" data-view="traffic"><b>EFHK traffic</b><small>arrivals · departures</small></button>
     <button type="button" class="app-tile" data-view="wx"><b>METAR &amp; TAF <span id="appWxDot" class="rp-dot" hidden></span></b><small>EFHK · reports</small></button>
-    <a class="app-tile app-tile2" href="/"><b>Full version</b><small>the desktop page</small></a>
+    <button type="button" class="app-tile" data-view="search"><b>Flight search</b><small>REG · ICAO24 · callsign</small></button>
+    <a class="app-tile" href="/"><b>Full version</b><small>the desktop page</small></a>
   </div>
 
   <details class="app-sec" open>
@@ -129,6 +141,7 @@
         <label>Type<input type="checkbox" data-check="showType"><i></i></label>
         <label>Speed<input type="checkbox" data-check="showSpd"><i></i></label>
         <label>RPF<input type="checkbox" data-check="rpfOn"><i></i></label>
+        <label>MGF<input type="checkbox" data-check="mgfOn"><i></i></label>
       </div>
     </div>
   </details>
@@ -233,6 +246,7 @@
 <script src="/static/js/replay.js?v={{ asset_tag }}"></script>
 <script src="/static/js/reports.js?v={{ asset_tag }}"></script>
 <script src="/static/js/datastatus.js?v={{ asset_tag }}"></script>
+<script src="/static/js/flightsearch.js?v={{ asset_tag }}"></script>
 <script src="/static/js/app.js?v={{ asset_tag }}"></script>
 </body>
 </html>

@@ -7,11 +7,15 @@ Format: a version starts with `## v.DDMMYYYY — title`; under it bullets (`- `,
 sub-bullets indented by two spaces) or plain paragraphs. **bold**, *italic* and
 `code` are shown as such.
 
-## v.08112026 — Flight search
+## v.08112026 — Flight search, 2 years of flights
 
-- **FLIGHT SEARCH** — a new window (*WINDOWS → FLIGHT SEARCH*) finds the flights the radar has recorded: the last 30 days within 150 NM of EFHK. Search by registration (`OH-LVA`, also `OHLVA`), ICAO24 (`461F2A`, or a range `460000-46FFFF`) or callsign (`FIN7LH`); `*` stands for any characters (`FIN*`, `OH-*`), several words are separated by spaces or commas, and an empty search lists every flight. Choose **TODAY** (from 00:00 UTC until now), one **DAY**, or a **RANGE** from–to (UTC). Each row shows the date, when the aircraft was seen (UTC), callsign, registration, ICAO24, type and its EFHK landing or departure with runway and go-arounds; at most 500 rows, newest first.
-  - Click a row to draw that flight's track on the scope (if the flight is off the scope, the view moves to it); click again to remove it. ▶ replays the flight — from 5 minutes before its EFHK landing, 2 minutes before its departure, otherwise from when it was first seen.
-  - The window can be moved and resized like the others, and it remembers its place, the search words and the time choice. Right after an update the older days are indexed in the background for a few minutes; the window says so meanwhile.
+- **FLIGHT SEARCH** — a new window (*WINDOWS → FLIGHT SEARCH*) finds the flights the radar has recorded within 150 NM of EFHK: the flights are kept for **2 years**, the full replay for 30 days. Search by registration (`OH-LVA`, also `OHLVA`), ICAO24 (`461F2A`, or a range `460000-46FFFF`) or callsign (`FIN7LH`); `*` stands for any characters (`FIN*`, `OH-*`), several words are separated by spaces or commas, and an empty search lists every flight. Choose **TODAY** (from 00:00 UTC until now), one **DAY** (month and day), a **RANGE** from–to (UTC), or **ALL** (everything kept, e.g. every flight of one aircraft). Each row shows the date, when the aircraft was seen (UTC), callsign, registration, ICAO24, type and its EFHK landing or departure with runway and go-arounds; at most 500 rows, newest first.
+  - Click a row to draw that flight's track on the scope (if the flight is off the scope, the view moves to it); click again to remove it. ▶ replays the flight — from 5 minutes before its EFHK landing, 2 minutes before its departure, otherwise from when it was first seen. Flights older than 30 days have no ▶, but their track is still drawn (one point every 30 seconds).
+  - To keep the searches light: listing every flight (an empty search) covers at most 31 days at a time, and a search over more than 31 days (or ALL) needs at least 3 characters besides `*` in each word.
+  - The window can be moved and resized like the others, and it remembers its place, the search words and the time choice. After an update the earlier days are added in the background within a few minutes.
+  - **In the app**: ☰ → *Flight search* — the same search on a full page; tap a flight to see its track on the scope, ▶ to replay it.
+- **STATUS → DATA** shows the flight log too (*FLIGHTS*: how many flights since which day, its size).
+- **User guides 2.0** — both guides (English, 17 pages; Finnish, 19 pages) have a new FLIGHT SEARCH section, also for the app.
 
 ## v.07112026 — User guide in Finnish, data alarm
 

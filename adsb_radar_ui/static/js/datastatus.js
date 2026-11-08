@@ -30,12 +30,14 @@
     if (typeof window.requestDraw === 'function') window.requestDraw();
   }
   function alarmOf(d) {                                    // "AIP CHECK FAILED · NOTAM CHECK OVERDUE"
-    const failed = [], over = [];
+    const failed = [], over = [], out0 = [];
     [['aip', 'AIP'], ['notam', 'NOTAM'], ['aup', 'AUP']].forEach(([k, name]) => {
       const s = d[k] || {};
       if (s.error) failed.push(name); else if (late(k, s, d.now)) over.push(name);
     });
-    const out = [];
+    const fl = d.flightlog || {};
+    if (fl.error) out0.push('FLIGHT LOG FAILED');
+    const out = out0;
     if (failed.length) out.push(failed.join(', ') + ' CHECK FAILED');
     if (over.length) out.push(over.join(', ') + ' CHECK OVERDUE');
     return out.length ? 'DATA: ' + out.join(' · ') : '';
@@ -51,8 +53,12 @@
     const aup = (u.files && u.files.length ? esc(u.files.join(', ')) + '<br>' : '') +
                 `checked ${hm(u.last_check, now)} · next ${hm(u.next_check, now)}<br>changed ${hm(u.last_change, now)}` +
                 (u.n != null ? ` · ${u.n} area${u.n === 1 ? '' : 's'}` : '');
+    const L = d.flightlog;
+    const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+    const log = L ? `${(L.flights || 0).toLocaleString('en').replace(/,/g, ' ')} flights${L.first ? ' since ' + dmy(new Date(L.first * 1000).toISOString()) : ''} · ${mb(L.bytes || 0)}` +
+      `<br>kept ${Math.round((L.days_kept || 731) / 365)} years` + (L.archiving ? ` · adding ${dmy(L.archiving)}` : '') : '';
     return row('AIP', aip, a.error, late('aip', a, now)) + row('NOTAM', notam, n.error, late('notam', n, now)) +
-           row('AUP', aup, u.error, late('aup', u, now));
+           row('AUP', aup, u.error, late('aup', u, now)) + (L ? row('FLIGHTS', log, L.error) : '');
   }
   // this status could not be read: keep the last one, marked old (after two misses, ~2 min)
   function stale() {

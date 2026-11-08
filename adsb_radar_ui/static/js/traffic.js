@@ -78,13 +78,7 @@
       tr.classList.toggle('live', live);
       tr.classList.toggle('sel', tr.dataset.icao + '|' + tr.dataset.t === selKey);
       const cs = tr.querySelector('.tr-cs');
-      if (cs) {
-        const c = window.radarRpfCat ? window.radarRpfCat(tr.dataset.icao) : '';
-        cs.classList.toggle('rf', !!c);
-        let m = cs.querySelector('.rfc');
-        if (c && !m) { m = document.createElement('span'); m.className = 'rfc'; cs.append(' ', m); }
-        if (m) { if (c) m.textContent = c; else { if (m.previousSibling && m.previousSibling.nodeType === 3) m.previousSibling.remove(); m.remove(); } }
-      }
+      if (cs && window.radarMarkCs) window.radarMarkCs(cs, tr.dataset.icao);
       tr.title = tr.title.replace(HINT, '') + (live ? ' · click: show on the scope' : ' · click: show the track');
     });
   }

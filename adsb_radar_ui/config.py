@@ -47,6 +47,10 @@ REPLAY_DIR = os.environ.get("REPLAY_DIR", os.path.join(_BASE_DIR, "data", "repla
 REPLAY_DAYS = int(os.environ.get("REPLAY_DAYS", "30"))
 REPLAY_RANGE_NM = float(os.environ.get("REPLAY_RANGE_NM", "150"))
 REPLAY_MIN_FREE_GB = float(os.environ.get("REPLAY_MIN_FREE_GB", "5"))   # pause recording below this
+# Flight log (flightlog.py): every recorded flight (no positions every second, a light track) for the
+# FLIGHT SEARCH, kept FLIGHTLOG_DAYS days
+FLIGHTLOG_DIR = os.environ.get("FLIGHTLOG_DIR", os.path.join(_BASE_DIR, "data", "flightlog"))
+FLIGHTLOG_DAYS = int(os.environ.get("FLIGHTLOG_DAYS", "731"))
 # AIP Finland (navdata.py): navaids, IFR points, routes and airspaces; checked once a day, installed
 # into data/navdata when a new AIRAC amendment takes effect
 NAVDATA_AUTO = os.environ.get("NAVDATA_AUTO", "1") not in ("0", "false", "no")

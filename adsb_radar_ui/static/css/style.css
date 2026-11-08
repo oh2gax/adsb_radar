@@ -126,6 +126,8 @@ body.theme-gray .sq.emg,
 body.theme-green .sq.emg { color: #ff2d2d; font-weight: 700; }
 body.theme-full-el .sq.emg { color: inherit; font-weight: inherit; }
 body.theme-gray td.rf, body.theme-green td.rf { color: #ff2d2d; font-weight: 700; }
+body.theme-gray td.mf { color: #0038d8; font-weight: 700; }
+body.theme-green td.mf { color: #5a9cff; font-weight: 700; }
 td .rfc { font-weight: 700; text-decoration: none; display: inline-block; }
 
 /* Make traffic links look like normal text */
@@ -298,7 +300,7 @@ body .stage .overlayBtns #btnPane[hidden] { display: none; }
 /* STATUS → DATA (datastatus.js) */
 .ds-h { font-size: 10px; letter-spacing: 0.12em; margin: 8px 0 3px; font-weight: 700; }
 .ds-r { display: flex; gap: 6px; font-size: 11px; line-height: 1.35; margin-bottom: 4px; }
-.ds-k { flex: none; width: 46px; font-weight: 700; }
+.ds-k { flex: none; width: 54px; font-weight: 700; }
 .ds-v { flex: 1; min-width: 0; }
 .ds-err { color: #ff2d2d; font-weight: 700; }
 body.theme-full-el .ds-err, body.theme-full-el-yellow .ds-err { color: inherit; text-decoration: underline; }
@@ -403,9 +405,9 @@ body.theme-full-el .tl-window .sq.emg, body.theme-full-el-yellow .tl-window .sq.
 .fs-window .fs-go { cursor: pointer; padding: 2px 10px; font-weight: 700; }
 .fs-window .fs-go:hover { background: var(--radar-text); color: var(--radar-bg); }
 .fs-window select { padding: 1px 2px; }
-.fs-window .fs-when { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.fs-window .fs-when { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .fs-window .fs-when[hidden] { display: none; }
-.fs-window .fs-when select + select { margin-left: 2px; }
+.fs-window .fs-pt { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .fs-window .tr-table td.fs-ev { white-space: nowrap; }
 .fs-window .tr-table td.fs-rp { padding: 1px 8px 1px 0; }
 .fs-window .fs-note { font-weight: 700; }

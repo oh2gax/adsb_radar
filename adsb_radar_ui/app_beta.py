@@ -11,6 +11,7 @@ import ehs
 import tracks
 import movements
 import replay
+import flightlog
 import navdata
 import rpf
 import airact
@@ -591,6 +592,9 @@ _ehs.start()
 _replay = replay.ReplayRecorder(config.REPLAY_DIR, config.REPLAY_DAYS, config.REPLAY_RANGE_NM,
                                 (config.CENTER_LAT, config.CENTER_LON), config.REPLAY_MIN_FREE_GB)
 _replay.start()
+# the flight log (flightlog.py): the recorded flights kept FLIGHTLOG_DAYS (2 years) for the flight search
+_flightlog = flightlog.FlightLog(config.FLIGHTLOG_DIR, _replay, config.FLIGHTLOG_DAYS)
+_flightlog.start()
 
 
 def _movement_event(ev):
@@ -1484,45 +1488,59 @@ def api_replay_track(icao):
     return r
 
 
-def _flight_matcher(q):
-    """The search words (as the FILTER): ICAO24 codes, ranges (600000-6FFFFF), registrations (OH-LVA, also
-    without the dash), callsigns; * = any characters. None = every flight."""
-    words = [w for w in re.split(r"[\s,;]+", (q or "").upper()) if w][:20]
-    if not words:
-        return None
-    tests = []
-    for w in words:
-        m = re.fullmatch(r"([0-9A-F]{6})-([0-9A-F]{6})", w)
-        if m:
-            a, b = int(m.group(1), 16), int(m.group(2), 16)
-            tests.append(lambda f, a=a, b=b: re.fullmatch(r"[0-9A-F]{6}", f["icao"] or "") is not None
-                         and a <= int(f["icao"], 16) <= b)
-        elif "*" in w:
-            rx = re.compile("^" + ".*".join(re.escape(x) for x in w.split("*")) + "$")
-            tests.append(lambda f, rx=rx: any(rx.match(v) for v in (f["icao"], f["cs"], f["reg"]) if v))
-        else:
-            nd = w.replace("-", "")
-            tests.append(lambda f, w=w, nd=nd: w in (f["icao"], (f["cs"] or "").upper())
-                         or (f["reg"] or "").upper().replace("-", "") == nd)
-    return lambda f: any(t(f) for t in tests)
+def _old_flights_ok():
+    """May this request read flights older than the replay (REPLAY_DAYS)? The place for a login later;
+    now everyone may."""
+    return True
 
 
 @app.route("/api/flights")
 def api_flights():
-    """Flight search (the FLIGHT SEARCH window): the recorded flights between ?from= and ?to= (epoch, at most
-    31 days) whose ICAO24, registration or callsign matches ?q= (empty = all), newest first, at most 500."""
+    """Flight search (the FLIGHT SEARCH window): the recorded flights between ?from= and ?to= (epoch) whose
+    ICAO24, registration or callsign matches ?q= (empty = all; limits in flightlog.check_limits), newest first,
+    at most 500; replay: true while the replay of the flight exists, id / trk: its light track in the log."""
     try:
         t1 = float(request.args.get("to") or time.time())
         t0 = float(request.args.get("from") or (t1 - 86400))
     except ValueError:
         abort(400)
-    if t1 < t0 or t1 - t0 > 31 * 86400:
-        abort(400)
-    if _replay_limited():
-        return jsonify({"error": "too many requests - wait a minute"}), 429
-    d = _replay.flights(t0, t1, _flight_matcher(request.args.get("q")), limit=500)
+    if t1 < t0:
+        return jsonify({"error": "The end of the range is before its start."}), 400
+    if _replay_limited() or (t1 - t0 > 31 * 86400 and any(_replay_limited() for _ in range(9))):
+        return jsonify({"error": "Too many searches - wait a minute."}), 429
+    try:
+        d = _flightlog.search(request.args.get("q") or "", t0, t1, limit=500, old_ok=_old_flights_ok())
+    except flightlog.SearchError as e:
+        return jsonify({"error": str(e)}), 400
     d.update(t0=t0, t1=t1, q=request.args.get("q") or "")
     return _json_response(d)
+
+
+@app.route("/api/flights/range")
+def api_flights_range():
+    """What the flight search can cover: the oldest flight (flight log or replay), the days kept by each."""
+    rp_first = next((d["first"] for d in _replay.days_info() if d["first"]), None)
+    lg_first = _flightlog.info().get("first")
+    firsts = [x for x in (rp_first, lg_first) if x]
+    if not _old_flights_ok():
+        firsts = [max(x, time.time() - _replay.days * 86400) for x in firsts]
+    return _json_response({"first": min(firsts) if firsts else None, "now": time.time(), "replay_days": _replay.days,
+                           "log_days": _flightlog.days, "range_nm": config.REPLAY_RANGE_NM})
+
+
+@app.route("/api/flights/track/<int:fid>")
+def api_flight_track(fid):
+    """The light track of a flight in the flight log (one point every 30 s): older flights have no replay."""
+    if _replay_limited():
+        return jsonify({"error": "too many requests - wait a minute"}), 429
+    d = _flightlog.track(fid)
+    if d is None:
+        abort(404)
+    if d["until"] < time.time() - _replay.days * 86400 and not _old_flights_ok():
+        abort(403)
+    r = _json_response(d)
+    r.headers["Cache-Control"] = "public, max-age=3600"
+    return r
 
 
 @app.route("/api/replay/events")
@@ -1559,7 +1577,7 @@ threading.Thread(target=_navdata_keeper, daemon=True).start()
 
 
 # the RPF list (rpf.py): loaded at the start, checked once a day (first 90 s after the start)
-_rpf = {"list": rpf.current(), "error": None}
+_rpf = {"list": rpf.current(), "mgf": rpf.current_mgf(), "error": None}
 
 
 def _rpf_keeper():
@@ -1569,8 +1587,9 @@ def _rpf_keeper():
     while True:
         try:
             changed, msg = rpf.update()
-            if changed or not _rpf["list"]:
+            if changed or not _rpf["list"] or not _rpf["mgf"]:
                 _rpf["list"] = rpf.current()
+                _rpf["mgf"] = rpf.current_mgf()
             _rpf["error"] = None
             print(f"[rpf] {msg}", file=sys.stderr)
         except Exception as e:                        # keep the old list
@@ -1583,6 +1602,14 @@ def _rpf_keeper():
 def api_rpf():
     l = _rpf["list"] or {}
     resp = _json_response({"updated": l.get("updated"), "hex": l.get("hex", []), "cat": l.get("cat", {})})
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@app.route("/api/mgf")
+def api_mgf():
+    l = _rpf["mgf"] or {}
+    resp = _json_response({"updated": l.get("updated"), "cat": l.get("cat", {})})
     resp.headers["Cache-Control"] = "public, max-age=3600"
     return resp
 
@@ -1633,6 +1660,7 @@ def api_data_status():
         "aup": {"last_check": (st.get("aup") or {}).get("checked"), "next_check": aa_next, "last_change": ch.get("aup"),
                 "n": (st.get("aup") or {}).get("n"), "files": (st.get("aup") or {}).get("files") or [],
                 "error": (st.get("aup") or {}).get("error")},
+        "flightlog": _flightlog.info(),
     }
     resp = _json_response(body)
     resp.headers["Cache-Control"] = "no-cache"

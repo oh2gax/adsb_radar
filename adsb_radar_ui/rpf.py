@@ -9,7 +9,7 @@ Two public sources, as in modes_logger:
 Both are checked once a day with a conditional GET (ETag), so a day without changes costs two small
 "304 Not Modified" answers. The result is data/rpf/rpf.json (not in git): {updated, n, hex: [...],
 cat: {hex: "M" | "G"}} - M military, G government or police (plane-alert-db decides where it has the
-aircraft; tar1090-db's are M).
+aircraft; tar1090-db's are M). data/rpf/mgf.json: the same for every ICAO24 block (the MGF switch).
 A download that fails or gives too few aircraft keeps the previous list.
 
 Run by hand: python3 rpf.py [--force|--status]
@@ -19,12 +19,13 @@ import csv, gzip, io, json, os, sys, time, urllib.error, urllib.request
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("RPF_DIR", os.path.join(BASE_DIR, "data", "rpf"))
 OUT = os.path.join(OUT_DIR, "rpf.json")
+OUT_MGF = os.path.join(OUT_DIR, "mgf.json")
 SOURCES = {
     "pad": "https://raw.githubusercontent.com/sdr-enthusiasts/plane-alert-db/main/plane-alert-db.csv",
     "t1db": "https://github.com/wiedehopf/tar1090-db/raw/refs/heads/csv/aircraft.csv.gz",
 }
 LO, HI = 0x100000, 0x1FFFFF
-FORMAT = 3                       # 2: plane-alert-db Gov and Pol too; 3: M / G (an older list is rebuilt once)
+FORMAT = 4                       # 2: plane-alert-db Gov and Pol too; 3: M / G; 4: every block kept (mgf.json)
 CMPG = ("mil", "gov", "pol")
 MIN_N = 100                      # fewer than this: treated as a broken download
 TIMEOUT = 120
@@ -38,12 +39,19 @@ def _in_block(h):
         return False
 
 
+def _hex(h):
+    try:
+        return len(h) == 6 and int(h, 16) >= 0
+    except (TypeError, ValueError):
+        return False
+
+
 def parse_pad(text):
     out = {}
     for r in csv.DictReader(io.StringIO(text)):
         h = (r.get("$ICAO") or "").strip().upper().zfill(6)
         c = (r.get("#CMPG") or "").strip().lower()
-        if _in_block(h) and c in CMPG:
+        if _hex(h) and c in CMPG:
             out[h] = "M" if c == "mil" else "G"
     return out
 
@@ -56,7 +64,7 @@ def parse_t1db(raw_gz):
             if len(p) < 4 or p[3][:1] != "1":
                 continue
             h = p[0].strip().upper()
-            if _in_block(h) and not (len(p) > 6 and p[6].startswith("Miscode")):
+            if _hex(h) and not (len(p) > 6 and p[6].startswith("Miscode")):
                 out[h] = "M"
     return out
 
@@ -103,11 +111,12 @@ def update(force=False, log=None):
             log(f"[rpf] {key}: {len(sets[key])}")
     if errors and not got and not sets:
         raise RuntimeError("; ".join(errors))
-    if not got and old.get("hex"):
+    if not got and old.get("hex") and os.path.exists(OUT_MGF):
         return False, f"no change ({old.get('n', 0)})" + (" · " + "; ".join(errors) if errors else "")
-    cat = {}
+    every = {}
     for key in ("t1db", "pad"):                          # plane-alert-db last: its classification wins
-        cat.update(sets.get(key) or {})
+        every.update(sets.get(key) or {})
+    cat = {h: c for h, c in every.items() if _in_block(h)}
     allhex = sorted(cat)
     if len(allhex) < MIN_N:
         raise RuntimeError(f"only {len(allhex)} aircraft - the previous list is kept")
@@ -119,6 +128,9 @@ def update(force=False, log=None):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
     os.replace(tmp, OUT)
+    with open(OUT_MGF + ".new", "w", encoding="utf-8") as f:
+        json.dump({"format": FORMAT, "updated": data["updated"], "n": len(every), "cat": every}, f, separators=(",", ":"))
+    os.replace(OUT_MGF + ".new", OUT_MGF)
     return changed, f"{len(allhex)} aircraft" + (" (changed)" if changed else "") + (" · " + "; ".join(errors) if errors else "")
 
 
@@ -126,6 +138,16 @@ def current():
     """{updated, n, hex} of the installed list, or None."""
     d = _load()
     return {"updated": d.get("updated"), "n": d.get("n", 0), "hex": d.get("hex", []), "cat": d.get("cat", {})} if d else None
+
+
+def current_mgf():
+    """{updated, n, cat} of every block, or None."""
+    try:
+        with open(OUT_MGF, encoding="utf-8") as f:
+            d = json.load(f)
+        return {"updated": d.get("updated"), "n": d.get("n", 0), "cat": d.get("cat", {})}
+    except Exception:
+        return None
 
 
 if __name__ == "__main__":

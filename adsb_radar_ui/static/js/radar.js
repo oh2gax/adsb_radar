@@ -110,10 +110,37 @@ async function fetchRpf(){
     rpfSet = m; rpfAt = Date.now(); requestDraw();
   } catch(_) {}
 }
+// MGF: the same for /api/mgf (every block) in blue; RPF's red comes first
+let mgfOn = (localStorage.getItem('mgfOn') ?? '0') === '1', mgfSet = new Map(), mgfAt = 0;
+async function fetchMgf(){
+  try {
+    const j = await (await fetch('/api/mgf')).json();
+    mgfSet = new Map(Object.entries(j.cat || {})); mgfAt = Date.now(); requestDraw();
+  } catch(_) {}
+}
 const rpfFlag = hex => rpfOn && rpfSet.has(hex);
-const rpfCat = hex => (rpfFlag(hex) && rpfSet.get(hex)) || '';
-window.radarRpfFlag = hex => rpfFlag(String(hex || '').toUpperCase());   // the EFHK traffic lists (traffic.js, app.js)
-window.radarRpfCat = hex => rpfCat(String(hex || '').toUpperCase());   // SOLO: only the selected aircraft is drawn
+const mgfFlag = hex => mgfOn && mgfSet.has(hex) && !rpfFlag(hex);
+const rpfCat = hex => (rpfFlag(hex) && rpfSet.get(hex)) || (mgfFlag(hex) && mgfSet.get(hex)) || '';
+const flagCls = hex => rpfFlag(hex) ? 'rf' : mgfFlag(hex) ? 'mf' : '';
+const monoTheme = () => document.body.classList.contains('theme-full-el') || document.body.classList.contains('theme-full-el-yellow');
+function flagColor(hex){
+  if(monoTheme()) return null;
+  if(rpfFlag(hex)) return '#ff2d2d';
+  if(mgfFlag(hex)) return document.body.classList.contains('theme-green') ? '#5a9cff' : '#0038d8';
+  return null;
+}
+window.radarRpfFlag = hex => !!flagCls(String(hex || '').toUpperCase());   // the EFHK traffic lists (traffic.js, app.js)
+window.radarRpfCat = hex => rpfCat(String(hex || '').toUpperCase());
+window.radarFlagCls = hex => flagCls(String(hex || '').toUpperCase());
+// a callsign cell of a list (EFHK traffic, flight search): its class and the M / G letter
+window.radarMarkCs = (el, hex) => {
+  hex = String(hex || '').toUpperCase();
+  const k = flagCls(hex), c = rpfCat(hex);
+  el.classList.toggle('rf', k === 'rf'); el.classList.toggle('mf', k === 'mf');
+  let m = el.querySelector('.rfc');
+  if(c && !m){ m = document.createElement('span'); m.className = 'rfc'; el.append(' ', m); }
+  if(m){ if(c) m.textContent = c; else { if(m.previousSibling && m.previousSibling.nodeType === 3) m.previousSibling.remove(); m.remove(); } }
+};   // SOLO: only the selected aircraft is drawn
 let aircraft = new Map();
 let trails = new Map();
 let trailLastSample = new Map();
@@ -192,6 +219,10 @@ const rpfCb = document.getElementById('rpfOn');
 if(rpfCb){ rpfCb.checked = rpfOn; rpfCb.onchange = () => { rpfOn = rpfCb.checked; localStorage.setItem('rpfOn', rpfOn ? '1' : '0'); if(rpfOn && Date.now() - rpfAt > 3600e3) fetchRpf(); requestDraw(); }; }
 if(rpfOn) fetchRpf();
 setInterval(() => { if(rpfOn && Date.now() - rpfAt > 6 * 3600e3) fetchRpf(); }, 600e3);
+const mgfCb = document.getElementById('mgfOn');
+if(mgfCb){ mgfCb.checked = mgfOn; mgfCb.onchange = () => { mgfOn = mgfCb.checked; localStorage.setItem('mgfOn', mgfOn ? '1' : '0'); if(mgfOn && Date.now() - mgfAt > 3600e3) fetchMgf(); requestDraw(); }; }
+if(mgfOn) fetchMgf();
+setInterval(() => { if(mgfOn && Date.now() - mgfAt > 6 * 3600e3) fetchMgf(); }, 600e3);
 
 if(trailLenSel) trailLenSel.value = String(trailLenSec);
 if(showSpdCb) showSpdCb.checked = showSpd;
@@ -317,13 +348,14 @@ const HIST_POLL_MS = 2000;
 const HIST_GAP_SEC = 120;        // no positions for longer than this: that part is drawn dashed
 let hist = null;                 // {hex, follow, live, tag, pts: [[t, lat, lon, alt], ...], seq}
 let histSeq = 0, histLastSel = null;
-async function histFetch(hex, q, span){
+async function histFetch(hex, q, span, src){
   // in a replay: that flight from the replay recording, up to an hour past the replay time (drawn up to it);
-  // span [t0, t1]: just that part of the replay recording (a flight found by the FLIGHT SEARCH, 30 days)
-  const url = span ? `/api/replay/track/${encodeURIComponent(hex)}?t=${span[1]}&t0=${span[0]}&t1=${span[1]}`
+  // span [t0, t1]: just that part of the replay recording (a flight found by the FLIGHT SEARCH, 30 days);
+  // src: another address (an older flight's light track in the flight log)
+  const url = src ? src : span ? `/api/replay/track/${encodeURIComponent(hex)}?t=${span[1]}&t0=${span[0]}&t1=${span[1]}`
             : replayActive() ? `/api/replay/track/${encodeURIComponent(hex)}?t=${Math.round(radarNow() / 1000)}`
                              : `/api/track/${encodeURIComponent(hex)}${q || ''}`;
-  const r = await fetch(url, {cache: span || replayActive() ? 'default' : 'no-store'});
+  const r = await fetch(url, {cache: src || span || replayActive() ? 'default' : 'no-store'});
   if(!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
@@ -362,14 +394,14 @@ function histSync(){
 // on the scope is selected like a click on it; an earlier flight is shown alone, tagged.
 // Resolves to the number of points found (0: that flight was not recorded; -1: not recorded, but the
 // aircraft is on the scope now and was selected instead).
-// opt.span [t0, t1]: that span of the replay recording (FLIGHT SEARCH); opt.fit: a flight with no point on
-// the scope is brought into view (centre and range changed).
+// opt.span [t0, t1]: that span of the replay recording (FLIGHT SEARCH); opt.src: the address of the track
+// (an older flight's light track); opt.fit: a flight with no point on the scope is brought into view.
 window.radarShowTrack = async (hex, t, tag, opt) => {
   hex = String(hex || '').toUpperCase();
   opt = opt || {};
   const my = ++histSeq;
   let d;
-  try{ d = await histFetch(hex, Number.isFinite(t) ? `?t=${t}` : '', opt.span); }catch(_){ return 0; }
+  try{ d = await histFetch(hex, Number.isFinite(t) ? `?t=${t}` : '', opt.span, opt.src); }catch(_){ return 0; }
   if(my !== histSeq) return (d.points || []).length;
   const pts = (d.points || []).map(p => [p[0], p[1], p[2], p[3]]);
   if(opt.fit && pts.length) fitTrack(pts);
@@ -1682,7 +1714,7 @@ function drawScope(){
       const sq = ac.squawk ? String(ac.squawk).trim() : '';
       tsItems.push({key: ac.hex, p: {x: px, y: py}, lines, sel: isSel, ext,
                     alt: Number.isFinite(ac.alt) ? ac.alt : 99999, emg: Topsky.EMG.has(sq) ? sq : '',
-                    ga: ac.gaStart != null ? 'GA' : '', gaOn: gaVisible(ac, now), flag: rpfFlag(ac.hex)});
+                    ga: ac.gaStart != null ? 'GA' : '', gaOn: gaVisible(ac, now), flag: flagColor(ac.hex)});
       tsTargets.push([ac.hex, px, py]);
       if(isSel){ setStroke(colors.symbol); ctx.lineWidth = 1; ctx.strokeRect(px-9, py-9, 18, 18); }
       posList.push({d:rnm, label, alt: ac.alt ?? NaN, hex: ac.hex, squawk: ac.squawk, vr: ac.vr, reg: ac.reg, type: ac.type, sel_alt_ft: ac.sel_alt_ft, sel_alt_hundreds: ac.sel_alt_hundreds});
@@ -1751,7 +1783,8 @@ if(isTypeOn() && ac.type){ infoParts.push(ac.type); } /*TYPE_AFTER_REG*/
     if(!placed){ placed = spiralFallback(px, py, m) || labelBoxFor('NE'); }
 
     const fill0 = ctx.fillStyle;
-    if(rpfFlag(ac.hex) && !document.body.classList.contains('theme-full-el') && !document.body.classList.contains('theme-full-el-yellow')) ctx.fillStyle = '#ff2d2d';
+    const fcol = flagColor(ac.hex);
+    if(fcol) ctx.fillStyle = fcol;
     for(let i=0;i<lines.length;i++){
       const y = placed.ty - (lines.length-1-i)*lineH;
       if(i===0 && (squawkStr || gaStr)){
@@ -1849,7 +1882,7 @@ const lis = rows.slice(0, 200).map(function(item){
   var nm = (item._rowType==='pos' && Number.isFinite(item.d)) ? item.d.toFixed(1) : '';
   var hex = escapeHTML(String(item.hex || ''));
   return '<tr data-hex="' + hex + '"' + (item.hex && item.hex === selNow ? ' class="sel"' : '') + '>'
-       + '<td class="tl-cs' + (rpfFlag(item.hex) ? ' rf' : '') + '">' + escapeHTML(pure) + star + (rpfCat(item.hex) ? ' <span class="rfc">' + rpfCat(item.hex) + '</span>' : '') + '</td><td>' + altToHTML(altStr) + '</td>'
+       + '<td class="tl-cs' + (flagCls(item.hex) ? ' ' + flagCls(item.hex) : '') + '">' + escapeHTML(pure) + star + (rpfCat(item.hex) ? ' <span class="rfc">' + rpfCat(item.hex) + '</span>' : '') + '</td><td>' + altToHTML(altStr) + '</td>'
        + '<td class="sq' + (emg ? ' emg' : '') + '">' + escapeHTML(sq) + '</td><td class="n">' + nm + '</td>'
        + '<td>' + escapeHTML(item.reg || '') + '</td><td>' + escapeHTML(item.type || '') + '</td><td class="tl-ext">' + ext + '</td></tr>';
 });

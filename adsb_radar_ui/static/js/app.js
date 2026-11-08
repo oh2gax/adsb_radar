@@ -6,7 +6,7 @@
  *
  * Touch: one finger moves the map, two fingers pinch-zoom around the fingers, a tap selects an
  * aircraft (TopSky: its extended label stays open; both styles: its history line), a tap on empty
- * scope releases it. Views: Radar, EFHK traffic, METAR & TAF, What's new (full pages).
+ * scope releases it. Views: Radar, EFHK traffic, METAR & TAF, Flight search (flightsearch.js), What's new (full pages).
  * Replay (replay.js): the Replay tile opens the replay sheet on the scope; the bar then says REPLAY with
  * the replay time; ▶ on an EFHK traffic row replays that landing / departure.
  */
@@ -100,7 +100,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawer.classList.contains('open')) { menu(false); e.stopPropagation(); } }, true);
 
   // ---- views ----
-  const VIEWS = { radar: null, traffic: 'vTraffic', wx: 'vWx', news: 'vNews' };
+  const VIEWS = { radar: null, traffic: 'vTraffic', wx: 'vWx', search: 'vSearch', news: 'vNews' };
   let view = 'radar';
   function show(v) {
     view = v;
@@ -109,6 +109,7 @@
     if (v === 'traffic') trLoad();
     if (v === 'wx') { wxLoad(); wxShowTab(wxTab); }
     if (v === 'news') newsLoad();
+    if (window.FlightSearch) { if (v === 'search') window.FlightSearch.open(); else window.FlightSearch.close(); }
     updateBar();
     requestDraw();
   }
@@ -124,6 +125,13 @@
       if (view === 'radar' && r.isOpen) r.close(); else { show('radar'); r.open(); }
     });
   }
+  // the Search page (flightsearch.js): a tapped flight's track on the scope, ▶ replays it
+  window.FlightSearchHooks = {
+    track: tag => { show('radar'); toast(tag, 2500); },
+    replay: () => show('radar'),
+    toast: t => toast(t, 3000),
+    changed: () => updateBar(),
+  };
   function replayFlight(icao, t, kind) {            // from 5 min before a landing, 2 min before a departure
     const r = RP(); if (!r) return;
     show('radar');
@@ -152,6 +160,7 @@
       title.textContent = 'METAR & TAF';
       sub.textContent = wxTab === 'rep' && R ? `Reports · last ${R.opt.hours} h · ${R.count()} message${R.count() === 1 ? '' : 's'}` : `${wxIcao} · refreshed every 10 min`;
     }
+    else if (view === 'search') { title.textContent = 'FLIGHT SEARCH'; sub.textContent = window.FlightSearch ? window.FlightSearch.summary() : ''; }
     else { title.textContent = "WHAT'S NEW"; sub.textContent = `RADAR ${window.RADAR_VERSION || ''}`; }
     document.body.classList.toggle('app-replay', !!rp && view === 'radar');     // the inverted bar (app.css)
     const st = $('status'), feed = $('appFeed');
@@ -322,10 +331,10 @@
       const ga = r.ga ? (r.ga > 1 ? 'GA' + r.ga : 'GA') : '';
       const tag = [r.callsign || r.icao, hhmm(r.t), r.kind === 'arr' ? 'ARR' : 'DEP', r.rwy || '', ga].filter(Boolean).join(' ');
       const live = window.radarHasAircraft(r.icao);
-      const rfc = window.radarRpfCat ? window.radarRpfCat(r.icao) : '';
+      const rfc = window.radarRpfCat ? window.radarRpfCat(r.icao) : '', rfk = window.radarFlagCls ? window.radarFlagCls(r.icao) : '';
       html += `<tr data-icao="${esc(r.icao)}" data-t="${r.t}" data-kind="${r.kind}" data-tag="${esc(tag)}"${live ? ' class="live"' : ''}>` +
               `<td>${hhmm(r.t)}</td>` + (both ? `<td>${r.kind === 'arr' ? 'ARR' : 'DEP'}</td>` : '') +
-              `<td class="cs${rfc ? ' rf' : ''}">${esc(r.callsign || r.icao)}${rfc ? ` <span class="rfc">${rfc}</span>` : ''}</td><td>${esc(trIdCol === 'icao' ? r.icao : (r.reg || ''))}</td><td>${esc(r.type || '')}</td><td>${esc(r.rwy || '---')}</td><td class="ga">${ga}</td>` +
+              `<td class="cs${rfk ? ' ' + rfk : ''}">${esc(r.callsign || r.icao)}${rfc ? ` <span class="rfc">${rfc}</span>` : ''}</td><td>${esc(trIdCol === 'icao' ? r.icao : (r.reg || ''))}</td><td>${esc(r.type || '')}</td><td>${esc(r.rwy || '---')}</td><td class="ga">${ga}</td>` +
               (rpOn ? `<td class="app-trp" aria-label="Replay from ${r.kind === 'arr' ? '5' : '2'} min before">▶</td>` : '') + '</tr>';
     }
     body.innerHTML = html + '</tbody></table>';

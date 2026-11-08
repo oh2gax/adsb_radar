@@ -536,13 +536,16 @@ class ReplayRecorder:
             pick = pick[::step] + [pick[-1]]
         return {"icao": icao, "points": pick, "live": True, "until": m1 + 59}
 
-    def flights(self, t0, t1, match=None, limit=500):
+    def flights(self, t0, t1, match=None, limit=500, skip_days=()):
         """The flights seen between t0 and t1 (the flight index), newest first, at most `limit`:
         [{icao, cs, reg, type, first, last, la0, lo0, la1, lo1, ev: [[t, kind, rwy, ga], ...]}].
         Rows of one flight split by midnight or a restart are joined. match(flight) -> bool chooses.
-        Also says which days are not indexed yet (index_backfill still running)."""
+        Also says which days are not indexed yet (index_backfill still running). skip_days: days read
+        elsewhere (the flight log)."""
         rows, pending, evs = [], [], []
         for day in self._days_between(t0, t1):
+            if day in skip_days:
+                continue
             c = self._ro(day)
             if c is None:
                 continue
@@ -571,7 +574,7 @@ class ReplayRecorder:
                     f["la1"], f["lo1"] = la1, lo1
                 continue
             fl.append({"icao": icao, "cs": cs, "reg": reg, "type": typ, "first": first, "last": last,
-                       "la0": la0, "lo0": lo0, "la1": la1, "lo1": lo1})
+                       "la0": la0, "lo0": lo0, "la1": la1, "lo1": lo1, "id": None, "replay": True})
         for f in fl:
             f["last"] += 59                                # the end of its last minute
         if match:
@@ -586,6 +589,9 @@ class ReplayRecorder:
             f["ev"] = sorted([round(t), k, r, g or 0] for t, k, r, g in by_icao.get(f["icao"], [])
                              if f["first"] - 60 <= t <= f["last"] + 60 and k in ("arr", "dep"))
         return {"flights": fl, "more": more, "pending": sorted(set(pending))}
+
+    def has_day(self, day):
+        return os.path.exists(os.path.join(self.dir, day + ".db"))
 
     def track_between(self, icao, t0, t1, max_points=4000):
         """The recorded points of `icao` from t0 to t1: [[t, lat, lon, alt, src]]."""

@@ -66,10 +66,10 @@ top-left logo; nothing has to be edited by hand.
   close, on / off buttons (dark = on), button rows for choices, « hides the pane
 - **TRAFFIC** window: all aircraft in a movable / resizable table, sortable, a row click selects the aircraft
   (`static/js/trafficlist.js`)
-- **FLIGHT SEARCH** window (`static/js/flightsearch.js`, `/api/flights`): the flights of the replay recording
-  (30 days, 150 NM) by registration, ICAO24 or callsign (`*` = any, empty = all) today, on one day or in a UTC
-  time range, with their EFHK landing / departure; a row click draws the flight's track (bringing it into
-  view), ▶ replays it
+- **FLIGHT SEARCH** window (`static/js/flightsearch.js`, `/api/flights`): the recorded flights (150 NM) by
+  registration, ICAO24 or callsign (`*` = any, empty = all) today, on one day, in a UTC time range or all of
+  the flight log (2 years), with their EFHK landing / departure; a row click draws the flight's track
+  (bringing it into view; older than 30 days: the light track), ▶ replays it (30 days). In the app: ☰ → Flight search
 - Four themes, label overlap avoidance, a filter by ICAO24 code / range, registration or callsign (`*` = any), Solo (only the selected aircraft)
 - "FEED LOST" warning when the feed stops; targets are cleared after 30 s
 - All viewer settings are kept in the browser (localStorage); "Reset UI" clears them. A new browser starts with
@@ -142,6 +142,7 @@ it rolls back to the previous commit by itself. Hand edits made on the server ar
 | `REPLAY_MIN_FREE_GB` | 5 | recording pauses below this much free disk |
 | `NAVDATA_AUTO` / `NAVDATA_CHECK_HOURS` | 1 / 24 | check the AIP of Finland for a new AIRAC amendment (`0` = off) / how often |
 | `NAVDATA_RETRY_MIN` | 60 | after a failed AIP check, try again in this many minutes |
+| `FLIGHTLOG_DIR` / `FLIGHTLOG_DAYS` | data/flightlog / 731 | the flight log of the flight search and how many days it keeps |
 | `NAVDATA_DIR` | `adsb_radar_ui/data/navdata` | the installed AIP data (created automatically, not in git) |
 | `AIRACT_AUTO` / `AIRACT_CHECK_MIN` | 1 / 30 | check the active areas (NOTAM, AUP / UUP; `0` = off) / how often, minutes |
 | `AIRACT_DIR` / `AIRACT_KEEP_DAYS` | `adsb_radar_ui/data/airact` / 31 | the kept results of the checks (for the replay; not in git) / days kept |
@@ -209,6 +210,25 @@ replay time, the extended label from the chunk's Comm-B values, the QNH from the
 A link `/?replay=2026-11-05T14:40:00Z&speed=10&c=lat,lon&r=20&sel=hex` opens a replay. The
 replay endpoints are public and rate-limited per IP (`REPLAY_REQ_PER_MIN` 240); finished chunks are
 kept in memory (80) and cached by the browser for a day. The app has no replay screen yet.
+
+## Flight log (`flightlog.py`)
+
+The flight search keeps longer than the replay: every flight of the replay recording is copied into
+`FLIGHTLOG_DIR` (`adsb_radar_ui/data/flightlog/flightlog.db`, not in git, untouched by `update.sh`) and
+kept `FLIGHTLOG_DAYS` (731) days, while the replay itself keeps 30. One row per flight: ICAO24, callsign,
+registration (also without the dash), type, first / last second and position, the EFHK landings /
+departures and a **light track** (one point every 30 s, delta-coded and zlib-compressed). About 850
+flights a day here, roughly 250–300 MB for two years. A background job copies each finished UTC day once
+(at the start and every hour, oldest first; a flight over midnight is joined to its row of the day
+before) and deletes the rows older than the kept days once a day. This file is the only copy of the
+flights older than 30 days: include it in backups.
+
+`/api/flights` reads the log for the copied days and the replay day files for the rest (today), joins
+the parts of one flight and marks the flights whose replay still exists (`replay`). Limits (server): an
+empty search at most 31 days; a search over 31 days needs at least 3 characters besides `*` in each word;
+at most 10 words and 500 rows; a search over 31 days counts as 10 requests in the per-IP limit.
+`_old_flights_ok()` in `app_beta.py` decides who may read flights older than the replay (now everyone):
+the place for a login later.
 
 ## Mobile app (`/app`)
 
@@ -306,7 +326,9 @@ A TCP server that sends one JSON array of aircraft per connection and closes it:
 | `/api/replay/range` | the replay recorder's days, first / last recorded second |
 | `/api/replay/chunk?t=&min=1..10&step=1\|2\|5\|10` | all recorded aircraft for 1–10 minutes from `t` (samples, labels, Comm-B with `decl`, events, METAR) |
 | `/api/replay/track/<hex>?t=` | recorded history line around time `t` (3 h before, 1 h after); with `&t0=&t1=` exactly that span (at most 12 h) |
-| `/api/flights?q=&from=&to=` | flight search: recorded flights between `from` and `to` (epoch, at most 31 days) matching `q` (ICAO24, ranges, registrations, callsigns, `*`; empty = all), newest first, at most 500, with their EFHK movements; `pending` = days still being indexed |
+| `/api/flights?q=&from=&to=` | flight search: recorded flights between `from` and `to` (epoch) matching `q` (ICAO24, ranges, registrations, callsigns, `*`; empty = all, at most 31 days), newest first, at most 500, with their EFHK movements; `replay` = the replay exists, `id` / `trk` = a light track in the flight log; `pending` = days still being indexed |
+| `/api/flights/range` | what the flight search covers: the oldest flight, the days kept by the replay and the flight log |
+| `/api/flights/track/<id>` | the light track of a flight in the flight log (one point every 30 s) |
 | `/api/replay/events?t0=&t1=` | recorded go-arounds, landings and departures (at most 2 days) |
 | `/api/wx/reports` | MODE-S Wind's pilot reports (24 h) and METARs with windshear, cached 60 s |
 | `/app`, `/app.webmanifest` | the mobile app and its web-app manifest |

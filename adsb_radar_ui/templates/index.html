@@ -46,12 +46,12 @@
           <input id="fsQuery" class="fs-q" type="text" spellcheck="false" autocomplete="off" placeholder="REG, ICAO24, callsign · * · empty = all" title="Registrations (OH-LVA), ICAO24 codes (461F2A) or ranges (460000-46FFFF), callsigns (FIN7LH), separated by commas or spaces; * = any characters (FIN*, OH-*). Enter or SEARCH."><button type="button" id="fsGo" class="fs-go">SEARCH</button>
         </div>
         <div class="tr-bar fs-bar">
-          <span class="tr-seg"><button type="button" data-fsmode="today" title="Today (UTC) until now">TODAY</button><button type="button" data-fsmode="day" title="One day (UTC)">DAY</button><button type="button" data-fsmode="range" title="From – to (UTC)">RANGE</button></span>
-          <span class="fs-when" data-for="day"><select id="fsDay" title="The day (UTC)"></select></span>
-          <span class="fs-when" data-for="range"><select id="fsFromD" title="From: day (UTC)"></select><select id="fsFromH" title="hour"></select>:<select id="fsFromM" title="minute"></select> – <select id="fsToD" title="To: day (UTC)"></select><select id="fsToH" title="hour"></select>:<select id="fsToM" title="minute"></select> Z</span>
+          <span class="tr-seg"><button type="button" data-fsmode="today" title="Today (UTC) until now">TODAY</button><button type="button" data-fsmode="day" title="One day (UTC)">DAY</button><button type="button" data-fsmode="range" title="From – to (UTC)">RANGE</button><button type="button" data-fsmode="all" title="Everything kept (2 years); needs a registration, ICAO24 or callsign">ALL</button></span>
+          <span class="fs-when" id="fsWhenDay" hidden></span>
+          <span class="fs-when" id="fsWhenRange" hidden></span>
         </div>
         <div id="fsCount" class="tr-count"></div>
-        <div id="fsBody" class="wn-body tr-body"><p class="wx-none">Search the flights recorded by the radar (the last 30 days, within 150 NM).</p></div>
+        <div id="fsBody" class="wn-body tr-body"><p class="wx-none">Loading…</p></div>
       </div>
       <div id="tlWindow" class="atc-window tl-window scope-obst" role="dialog" aria-label="Traffic" hidden>
         <div class="wn-head tl-head" title="Drag to move; resize from the lower-right corner"><span>TRAFFIC</span><span class="tl-hbtns"><button id="copyTrafficBtn" class="wn-close tl-copy" type="button" title="Copy the list as text">Copy</button><button id="tlClose" class="wn-close" type="button" title="Close">&times;</button></span></div>
