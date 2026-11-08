@@ -34,6 +34,15 @@
   let mode = MODES.includes(ls('fsMode')) ? ls('fsMode') : 'today';
   let on = APP ? false : ls('fsOn') === '1';
   let seq = 0, selKey = null, liveTimer = null, last = null, first = null, info = null, built = false;
+  let flagOn = ls('fsFlag') === '1';
+  const flagOk = () => !!($('rpfOn') && $('rpfOn').checked && $('mgfOn') && $('mgfOn').checked);
+  const flagged = () => flagOk() && flagOn;
+  function markFlag() {
+    const seg = $('fsFlagSeg');
+    if (!seg) return;
+    seg.hidden = !flagOk();
+    $('fsFlag').classList.toggle('on', flagOn);
+  }
   q.value = ls('fsQ') || '';
 
   // ---- the time choices: month + day lists (2 years), HH:MM lists ----
@@ -112,15 +121,16 @@
     const [a, b] = span(), words = q.value.trim();
     ls('fsQ', words);
     if (b < a) return msg('The end of the range is before its start.');
-    if (mode === 'all' && !words.replace(/[\s,;*]/g, '')) return msg('ALL needs a registration, ICAO24 or callsign (e.g. OH-LVA, FIN*).');
+    const fl = flagged();
+    if (mode === 'all' && !fl && !words.replace(/[\s,;*]/g, '')) return msg('ALL needs a registration, ICAO24 or callsign (e.g. OH-LVA, FIN*).');
     const my = ++seq;
     count.textContent = 'Searching…';
     try {
-      const r = await fetch(`/api/flights?q=${encodeURIComponent(words)}&from=${a}&to=${b}`);
+      const r = await fetch(`/api/flights?q=${encodeURIComponent(words)}&from=${a}&to=${b}${fl ? '&f=1' : ''}`);
       const d = await r.json();
       if (my !== seq) return;
       if (!r.ok || d.error) return msg(esc(d.error || 'Search failed (HTTP ' + r.status + ').'));
-      last = { d, a, b, words };
+      last = { d, a, b, words, fl };
       render();
       if (hooks().changed) hooks().changed();
     } catch (_) {
@@ -132,8 +142,8 @@
   }
   function summary() {
     if (!last) return '';
-    const { d, a, b, words } = last, n = (d.flights || []).length;
-    return `${n}${d.more ? '+' : ''} flight${n === 1 ? '' : 's'} · ${spanTxt(a, b)}${words ? ' · ' + words : ''}`;
+    const { d, a, b, words, fl } = last, n = (d.flights || []).length;
+    return `${n}${d.more ? '+' : ''} flight${n === 1 ? '' : 's'} · ${spanTxt(a, b)}${words ? ' · ' + words : ''}${fl ? ' · flagged' : ''}`;
   }
   function render() {
     if (!last) return;
@@ -220,6 +230,14 @@
     mode = b.dataset.fsmode; ls('fsMode', mode); markMode(); search();
   }));
   $('fsGo').addEventListener('click', search);
+  if ($('fsFlag')) {
+    $('fsFlag').addEventListener('click', () => { flagOn = !flagOn; ls('fsFlag', flagOn ? '1' : '0'); markFlag(); search(); });
+    ['rpfOn', 'mgfOn'].forEach(id => { const c = $(id); if (c) c.addEventListener('change', () => {
+      const was = last && last.fl;
+      markFlag();
+      if (last && !!was !== flagged()) search();
+    }); });
+  }
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (APP) q.blur(); search(); } e.stopPropagation(); });
   q.addEventListener('keyup', e => e.stopPropagation());
 
@@ -233,7 +251,7 @@
     fillMonths();
   }
   function open() {
-    buildLists(); markMode();
+    buildLists(); markMode(); markFlag();
     loadRange().then(() => { if (!last) search(); });
     clearInterval(liveTimer);
     liveTimer = setInterval(() => markLive(true), 2000);

@@ -46,7 +46,7 @@
           <input id="fsQuery" class="fs-q" type="text" spellcheck="false" autocomplete="off" placeholder="REG, ICAO24, callsign · * · empty = all" title="Registrations (OH-LVA), ICAO24 codes (461F2A) or ranges (460000-46FFFF), callsigns (FIN7LH), separated by commas or spaces; * = any characters (FIN*, OH-*). Enter or SEARCH."><button type="button" id="fsGo" class="fs-go">SEARCH</button>
         </div>
         <div class="tr-bar fs-bar">
-          <span class="tr-seg"><button type="button" data-fsmode="today" title="Today (UTC) until now">TODAY</button><button type="button" data-fsmode="day" title="One day (UTC)">DAY</button><button type="button" data-fsmode="range" title="From – to (UTC)">RANGE</button><button type="button" data-fsmode="all" title="Everything kept (2 years); needs a registration, ICAO24 or callsign">ALL</button></span>
+          <span class="tr-seg"><button type="button" data-fsmode="today" title="Today (UTC) until now">TODAY</button><button type="button" data-fsmode="day" title="One day (UTC)">DAY</button><button type="button" data-fsmode="range" title="From – to (UTC)">RANGE</button><button type="button" data-fsmode="all" title="Everything kept (2 years); needs a registration, ICAO24 or callsign">ALL</button></span><span class="tr-seg" id="fsFlagSeg" hidden><button type="button" id="fsFlag">FLAGGED</button></span>
           <span class="fs-when" id="fsWhenDay" hidden></span>
           <span class="fs-when" id="fsWhenRange" hidden></span>
         </div>

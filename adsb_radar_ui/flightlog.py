@@ -336,16 +336,17 @@ class FlightLog:
             return None
         return sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=10)
 
-    def search(self, q, t0, t1, limit=500, old_ok=True):
+    def search(self, q, t0, t1, limit=500, old_ok=True, only=None):
         """The flights between t0 and t1 matching q, newest first, at most `limit`. Raises SearchError for a
-        search the limits refuse. old_ok False: only the last REPLAY_DAYS days (the access hook)."""
+        search the limits refuse. old_ok False: only the last REPLAY_DAYS days (the access hook).
+        only: a set of ICAO24 codes the flights must be among (a narrow set: no limit on the days)."""
         words = parse_words(q)
         note = None
         if not old_ok:
             lim = time.time() - self.rec.days * 86400
             if t0 < lim:
                 t0, note = lim, f"only the last {self.rec.days} days"
-        check_limits(words, t0, t1, self.days)
+        check_limits(words or ([("only",)] if only is not None else []), t0, t1, self.days)
         archived = {d for d in self.archived if _day0(d) + 86400 > t0 and _day0(d) <= t1}
         fl = []
         c = self._ro() if archived else None
@@ -353,15 +354,24 @@ class FlightLog:
             try:
                 where, args = sql_match(words)
                 for r in c.execute(f"SELECT id, icao, cs, reg, typ, first, last, la0, lo0, la1, lo1, ev, trk IS NOT NULL "
-                                   f"FROM flights WHERE last >= ? AND first <= ? AND {where} ORDER BY first DESC LIMIT ?",
-                                   [int(t0), int(t1)] + args + [limit + 1]):
+                                   f"FROM flights WHERE last >= ? AND first <= ? AND {where} ORDER BY first DESC"
+                                   + ("" if only is not None else " LIMIT ?"),
+                                   [int(t0), int(t1)] + args + ([] if only is not None else [limit + 1])):
+                    if only is not None:
+                        if r[1] not in only:
+                            continue
+                        if len(fl) > limit:
+                            break
                     fl.append({"id": r[0], "icao": r[1], "cs": r[2], "reg": r[3], "type": r[4], "first": r[5], "last": r[6],
                                "la0": r[7], "lo0": r[8], "la1": r[9], "lo1": r[10], "ev": json.loads(r[11]) if r[11] else [],
                                "trk": bool(r[12])})
             finally:
                 c.close()
         more = len(fl) > limit
-        d = self.rec.flights(t0, t1, py_match(words), limit=limit, skip_days=archived)
+        m = py_match(words)
+        if only is not None:
+            m = (lambda f, m=m: f["icao"] in only and m(f)) if m else (lambda f: f["icao"] in only)
+        d = self.rec.flights(t0, t1, m, limit=limit, skip_days=archived)
         more = more or d["more"]
         fl += d["flights"]
         # the parts of one flight (a log row ending at midnight, today's part from the day file) joined

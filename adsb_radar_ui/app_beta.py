@@ -1545,6 +1545,17 @@ def api_replay_track(icao):
     return r
 
 
+_flag_cache = {"key": None, "set": frozenset()}
+
+
+def _flag_set():
+    l, m = _rpf["list"] or {}, _rpf["mgf"] or {}
+    key = (id(l), id(m))
+    if _flag_cache["key"] != key:
+        _flag_cache.update(key=key, set=frozenset(l.get("hex") or []) | frozenset((m.get("cat") or {}).keys()))
+    return _flag_cache["set"]
+
+
 def _old_flights_ok():
     """May this request read flights older than the replay (REPLAY_DAYS)? The place for a login later;
     now everyone may."""
@@ -1565,8 +1576,9 @@ def api_flights():
         return jsonify({"error": "The end of the range is before its start."}), 400
     if _replay_limited() or (t1 - t0 > 31 * 86400 and any(_replay_limited() for _ in range(9))):
         return jsonify({"error": "Too many searches - wait a minute."}), 429
+    only = _flag_set() if request.args.get("f") == "1" else None
     try:
-        d = _flightlog.search(request.args.get("q") or "", t0, t1, limit=500, old_ok=_old_flights_ok())
+        d = _flightlog.search(request.args.get("q") or "", t0, t1, limit=500, old_ok=_old_flights_ok(), only=only)
     except flightlog.SearchError as e:
         return jsonify({"error": str(e)}), 400
     d.update(t0=t0, t1=t1, q=request.args.get("q") or "")

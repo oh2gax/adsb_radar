@@ -99,7 +99,7 @@
 <section id="vSearch" class="app-page" hidden>
   <div class="app-pbar fs-abar">
     <form class="app-wx-form fs-aform" autocomplete="off" onsubmit="return false"><input id="fsQuery" type="search" enterkeyhint="search" autocapitalize="characters" spellcheck="false" placeholder="REG, ICAO24, callsign, *" aria-label="Registration, ICAO24 or callsign"><button type="button" id="fsGo">Search</button></form>
-    <span class="app-seg"><button type="button" data-fsmode="today">TODAY</button><button type="button" data-fsmode="day">DAY</button><button type="button" data-fsmode="range">RANGE</button><button type="button" data-fsmode="all">ALL</button></span>
+    <span class="app-seg"><button type="button" data-fsmode="today">TODAY</button><button type="button" data-fsmode="day">DAY</button><button type="button" data-fsmode="range">RANGE</button><button type="button" data-fsmode="all">ALL</button></span><span class="app-seg" id="fsFlagSeg" hidden><button type="button" id="fsFlag">FLAGGED</button></span>
     <span class="fs-when" id="fsWhenDay" hidden></span>
     <span class="fs-when" id="fsWhenRange" hidden></span>
   </div>
