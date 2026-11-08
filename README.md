@@ -30,6 +30,9 @@ top-left logo; nothing has to be edited by hand.
 - **METAR & TAF** window for any airport (EFHK by default): movable, resizable, remembered; a
   **Reports** tab with MODE-S Wind's pilot reports, WXREPs, SIGMETs / AIRMETs and windshear METARs
   (12 / 24 h, a new-report dot, ARS / AIREP positions on the scope; `static/js/reports.js`)
+  and a **SNOWTAM** tab: the runway conditions of the 24 IFR aerodromes of the Helsinki FIR (RWYCC per
+  third, contaminant, coverage / depth, assessment time and age, remarks; a changed-SNOWTAM dot; the
+  SNOWTAM of the replay time in a replay; `snowtam.py`, `static/js/snowtam.js`)
 - **Replay** of the last 30 days: play / pause, 1×–60×, jumps, UTC time entry, day chooser, a slider
   with the go-arounds, share links, ▶ in the EFHK traffic window (`static/js/replay.js`); in the app a
   replay sheet (☰ → Replay), ▶ on the EFHK traffic page, `/app?replay=…` links
@@ -79,8 +82,8 @@ top-left logo; nothing has to be edited by hand.
 ## Data and credits
 
 - Traffic: the MODE-S Wind receiver in Tuusula (ADS-B, MLAT, Mode S / Comm-B).
-- **AIP Finland** (eAIP), the **NAV WRNG** pre-flight information bulletin (NOTAM) and the **Airspace Use Plan**
-  AUP / UUP: AIS Finland, Fintraffic Air Navigation Services, https://www.ais.fi. AIP Finland GEN 0.1:
+- **AIP Finland** (eAIP), the **NAV WRNG** pre-flight information bulletin (NOTAM), the **AD 2 aerodromes (IFR)**
+  bulletin (SNOWTAM) and the **Airspace Use Plan** AUP / UUP: AIS Finland, Fintraffic Air Navigation Services, https://www.ais.fi. AIP Finland GEN 0.1:
   *aeronautical data is available for further refining and research without a separate fee or agreement*
   (resale excluded). Shown for information only, not for navigation.
 - METAR and TAF: NOAA / National Weather Service (tgftp.nws.noaa.gov).
@@ -146,6 +149,7 @@ it rolls back to the previous commit by itself. Hand edits made on the server ar
 | `REGDB_MAX_AGE_DAYS` | 3 | STATUS → DATA / the scope warn when MODE-S Wind's registration databases have not been updated for this long |
 | `NAVDATA_DIR` | `adsb_radar_ui/data/navdata` | the installed AIP data (created automatically, not in git) |
 | `AIRACT_AUTO` / `AIRACT_CHECK_MIN` | 1 / 30 | check the active areas (NOTAM, AUP / UUP; `0` = off) / how often, minutes |
+| `SNOWTAM_AUTO` / `SNOWTAM_CHECK_MIN` / `SNOWTAM_KEEP_DAYS` | 1 / 30 / 31 | check the SNOWTAMs (`0` = off) / how often, minutes / how long the changes are kept for the replay |
 | `AIRACT_DIR` / `AIRACT_KEEP_DAYS` | `adsb_radar_ui/data/airact` / 31 | the kept results of the checks (for the replay; not in git) / days kept |
 | `MAG_DECLINATION` | 10.5 | used for the wind only if `pygeomag` (WMM2025) is missing |
 | `FEED_STALE_SECONDS` | 30 | feed silence before targets are cleared |
@@ -332,6 +336,7 @@ A TCP server that sends one JSON array of aircraft per connection and closes it:
 | `/api/flights/track/<id>` | the light track of a flight in the flight log (one point every 30 s) |
 | `/api/replay/events?t0=&t1=` | recorded go-arounds, landings and departures (at most 2 days) |
 | `/api/wx/reports` | MODE-S Wind's pilot reports (24 h) and METARs with windshear, cached 60 s |
+| `/api/snowtam?icao=&t=` | the SNOWTAM of an IFR aerodrome of the Helsinki FIR in force now, or at `t` (a replay): runways with RWYCC, coverage, depth, contaminant, assessment time; remarks; the message |
 | `/app`, `/app.webmanifest` | the mobile app and its web-app manifest |
 | `/api/aircraft` | targets, `feed_age`, `error`, `feed_lost`, `version` |
 | `/api/navaids?clat=&clon=&nmr=` | airports / navaids / waypoints within `nmr` NM |

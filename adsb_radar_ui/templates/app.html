@@ -86,7 +86,7 @@
 </section>
 
 <section id="vWx" class="app-page" hidden>
-  <div class="app-pbar"><span class="app-seg" id="wxTabsM"><button type="button" data-wxtab="wx">METAR &amp; TAF</button><button type="button" data-wxtab="rep">REPORTS <span id="wxRepNM"></span><span id="wxRepDotM" class="rp-dot" hidden></span></button></span></div>
+  <div class="app-pbar"><span class="app-seg" id="wxTabsM"><button type="button" data-wxtab="wx">METAR &amp; TAF</button><button type="button" data-wxtab="rep">REPORTS <span id="wxRepNM"></span><span id="wxRepDotM" class="rp-dot" hidden></span></button><button type="button" data-wxtab="snow">SNOWTAM<span id="wxSnowDotM" class="rp-dot" hidden></span></button></span></div>
   <div id="wxRepBarM" class="app-pbar rp-bar" hidden></div>
   <div id="wxRepListM" class="app-pbody rp-list app-rep" hidden></div>
   <div class="app-pbar app-wx-bar">
@@ -94,6 +94,7 @@
     <form id="wxForm" class="app-wx-form" autocomplete="off"><input id="wxIcao" maxlength="4" placeholder="ICAO" aria-label="Airport ICAO code" autocapitalize="characters"><button type="submit">Show</button></form>
   </div>
   <div id="wxBodyM" class="app-pbody app-wx">Loading…</div>
+  <div id="wxSnowM" class="app-pbody app-wx app-snow" hidden>Loading…</div>
 </section>
 
 <section id="vSearch" class="app-page" hidden>
@@ -123,7 +124,7 @@
     <button type="button" class="app-tile" data-view="radar"><b>Radar</b><small>live scope</small></button>
     <button type="button" class="app-tile" id="appReplayTile"><b>Replay</b><small>the last 30 days</small></button>
     <button type="button" class="app-tile" data-view="traffic"><b>EFHK traffic</b><small>arrivals · departures</small></button>
-    <button type="button" class="app-tile" data-view="wx"><b>METAR &amp; TAF <span id="appWxDot" class="rp-dot" hidden></span></b><small>EFHK · reports</small></button>
+    <button type="button" class="app-tile" data-view="wx"><b>METAR &amp; TAF <span id="appWxDot" class="rp-dot" hidden></span></b><small>EFHK · reports · SNOWTAM</small></button>
     <button type="button" class="app-tile" data-view="search"><b>Flight search</b><small>REG · ICAO24 · callsign</small></button>
     <a class="app-tile" href="/"><b>Full version</b><small>the desktop page</small></a>
   </div>
@@ -245,6 +246,7 @@
 <script src="/static/js/radar.js?v={{ asset_tag }}"></script>
 <script src="/static/js/replay.js?v={{ asset_tag }}"></script>
 <script src="/static/js/reports.js?v={{ asset_tag }}"></script>
+<script src="/static/js/snowtam.js?v={{ asset_tag }}"></script>
 <script src="/static/js/datastatus.js?v={{ asset_tag }}"></script>
 <script src="/static/js/flightsearch.js?v={{ asset_tag }}"></script>
 <script src="/static/js/app.js?v={{ asset_tag }}"></script>

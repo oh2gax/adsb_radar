@@ -418,3 +418,11 @@ body.theme-full-el .tl-window .sq.emg, body.theme-full-el-yellow .tl-window .sq.
 .atc-window input[type=text]:focus, .atc-window select:focus, .rp-window select:focus { outline: none; box-shadow: inset 0 0 0 1px var(--radar-text); }
 .atc-window, .rp-window { accent-color: var(--radar-text); }
 #fsFlagSeg[hidden] { display: none !important; }
+/* METAR & TAF → SNOWTAM (snowtam.js): no colours */
+.wx-snow { overflow: auto; }
+.sn-rw { padding: 5px 0 6px; border-top: 1px dotted currentColor; }
+.sn-rw:first-of-type { border-top: 0; }
+.sn-h { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+.sn-h .wx-age { margin-left: auto; }
+.sn-c { margin-top: 2px; }
+.sn-raw { opacity: .8; }

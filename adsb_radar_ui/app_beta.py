@@ -12,6 +12,7 @@ import tracks
 import movements
 import replay
 import flightlog
+import snowtam
 import navdata
 import rpf
 import airact
@@ -1714,6 +1715,55 @@ def _airact_keeper():
 _STARTED = time.time()
 
 
+# SNOWTAM (snowtam.py): the runway conditions of the IFR aerodromes, AIS Finland's AD 2 bulletin, checked
+# every SNOWTAM_CHECK_MIN (30) minutes; first 80 s after the start
+_snow = {"next_check": None, "cache": {}}
+
+
+def _snowtam_keeper():
+    if os.environ.get("SNOWTAM_AUTO", "1") in ("0", "false", "no"):
+        return
+    time.sleep(80)
+    while True:
+        try:
+            snowtam.update(log=lambda t: print(t, file=sys.stderr))
+        except Exception as e:                        # snowtam.update keeps its own STATUS
+            print(f"[snowtam] {e}", file=sys.stderr)
+        _snow["cache"] = {}
+        wait = max(5.0, float(os.environ.get("SNOWTAM_CHECK_MIN", "30"))) * 60
+        _snow["next_check"] = time.time() + wait
+        time.sleep(wait)
+
+
+@app.route("/api/snowtam")
+def api_snowtam():
+    """The SNOWTAM of ?icao= (an IFR aerodrome of the Helsinki FIR) in force now, or at ?t= (a replay):
+    {icao, name, covered, snowtam: {rwys: [{t, rwy, cc, cov, depth, cond, width}], remarks, raw, t, h} | null,
+    since, checked}. Cached per minute."""
+    icao = (request.args.get("icao") or "EFHK").upper()[:4]
+    try:
+        t = float(request.args.get("t")) if request.args.get("t") else None
+    except ValueError:
+        abort(400)
+    key = (icao, None if t is None else int(t // 60))
+    c = _snow["cache"]
+    if key not in c:
+        if len(c) > 500:
+            c.clear()
+        d = snowtam.at(t)
+        c[key] = {"icao": icao, "name": (d or {}).get("names", {}).get(icao),
+                  "covered": bool(d and icao in d.get("aerodromes", [])),
+                  "snowtam": (d or {}).get("snowtam", {}).get(icao), "since": (d or {}).get("since"),
+                  "checked": snowtam.STATUS.get("checked"), "error": snowtam.STATUS.get("error"),
+                  "at": t, "none_yet": d is None}
+    resp = _json_response(c[key])
+    resp.headers["Cache-Control"] = "no-cache" if t is None else "public, max-age=300"
+    return resp
+
+
+threading.Thread(target=_snowtam_keeper, daemon=True).start()
+
+
 @app.route("/api/data_status")
 def api_data_status():
     """The downloaded data: AIP Finland (installed AIRAC, last / next check, the next amendment) and the
@@ -1735,6 +1785,10 @@ def api_data_status():
         "aup": {"last_check": (st.get("aup") or {}).get("checked"), "next_check": aa_next, "last_change": ch.get("aup"),
                 "n": (st.get("aup") or {}).get("n"), "files": (st.get("aup") or {}).get("files") or [],
                 "error": (st.get("aup") or {}).get("error")},
+        "snowtam": {"last_check": snowtam.STATUS.get("checked"), "error": snowtam.STATUS.get("error"),
+                    "next_check": _snow["next_check"] or (_STARTED + 80 if os.environ.get("SNOWTAM_AUTO", "1") not in ("0", "false", "no") else None),
+                    "n": snowtam.STATUS.get("n"), "aerodromes": snowtam.STATUS.get("aerodromes"),
+                    "last_change": snowtam.last_change()},
         "flightlog": _flightlog.info(),
         "regdb": _regdb_status(),
     }

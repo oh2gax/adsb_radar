@@ -2,7 +2,7 @@
  * the next amendment) and the sources of the active areas, NOTAM (NAV WRNG) and AUP / UUP (last / next
  * check, last change, count). Shown in the left pane's STATUS section (#dataStatus) and in the app's DATA
  * section (#appDataStatus); refreshed every minute. Times in UTC; a failed check in red (an alarm).
- * REG DB: the registration / type databases MODE-S Wind keeps (BaseStation.sqb, aircraft_ref.db).
+ * SNOWTAM: the runway conditions (snowtam.py). REG DB: the registration / type databases MODE-S Wind keeps.
  * Alarms: a failed check, a check overdue (its keeper has stopped) or this status not reachable. They
  * are also in window.radarDataAlarm ('' = none), which radar.js writes on the scope ("DATA: …").
  */
@@ -22,7 +22,7 @@
     (err ? `<span class="ds-err"> · check failed: ${esc(err)}</span>` : '') +
     (late && !err ? `<span class="ds-err"> · check overdue</span>` : '') + `</span></div>`;
   // a check is overdue when its next check is this much past (a slow download is not an alarm)
-  const GRACE = { aip: 3600, notam: 1200, aup: 1200 };
+  const GRACE = { aip: 3600, notam: 1200, aup: 1200, snowtam: 1200 };
   const late = (k, s, now) => !!(s && s.next_check && now > s.next_check + GRACE[k]);
   let lastOk = 0, fails = 0, lastData = null;
   function setAlarm(txt) {
@@ -32,7 +32,7 @@
   }
   function alarmOf(d) {                                    // "AIP CHECK FAILED · NOTAM CHECK OVERDUE"
     const failed = [], over = [], out0 = [];
-    [['aip', 'AIP'], ['notam', 'NOTAM'], ['aup', 'AUP']].forEach(([k, name]) => {
+    [['aip', 'AIP'], ['notam', 'NOTAM'], ['aup', 'AUP'], ['snowtam', 'SNOWTAM']].forEach(([k, name]) => {
       const s = d[k] || {};
       if (s.error) failed.push(name); else if (late(k, s, d.now)) over.push(name);
     });
@@ -57,6 +57,9 @@
     const aup = (u.files && u.files.length ? esc(u.files.join(', ')) + '<br>' : '') +
                 `checked ${hm(u.last_check, now)} · next ${hm(u.next_check, now)}<br>changed ${hm(u.last_change, now)}` +
                 (u.n != null ? ` · ${u.n} area${u.n === 1 ? '' : 's'}` : '');
+    const S = d.snowtam;
+    const snow = S ? `checked ${hm(S.last_check, now)} · next ${hm(S.next_check, now)}<br>changed ${hm(S.last_change, now)}` +
+      (S.n != null ? ` · ${S.n} of ${S.aerodromes} aerodromes` : '') : '';
     const L = d.flightlog;
     const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
     const log = L ? `${(L.flights || 0).toLocaleString('en').replace(/,/g, ' ')} flights${L.first ? ' since ' + dmy(new Date(L.first * 1000).toISOString()) : ''} · ${mb(L.bytes || 0)}` +
@@ -66,7 +69,8 @@
     const reg = G ? `${num(G.bs_n)} + ${num(G.ref_n)} aircraft<br>updated ${hm(G.ok_ts, now)} (MODE-S Wind)` +
       (G.old && !G.error ? `<span class="ds-err"> · older than ${G.max_age_days || 3} days</span>` : '') : '';
     return row('AIP', aip, a.error, late('aip', a, now)) + row('NOTAM', notam, n.error, late('notam', n, now)) +
-           row('AUP', aup, u.error, late('aup', u, now)) + (L ? row('FLIGHTS', log, L.error) : '') +
+           row('AUP', aup, u.error, late('aup', u, now)) + (S ? row('SNOWTAM', snow, S.error, late('snowtam', S, now)) : '') +
+           (L ? row('FLIGHTS', log, L.error) : '') +
            (G ? row('REG DB', reg, G.error) : '');
   }
   // this status could not be read: keep the last one, marked old (after two misses, ~2 min)

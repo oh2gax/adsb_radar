@@ -201,3 +201,10 @@ body.replay-open .app-zoom { bottom: calc(var(--rp-h, 0px) + 18px + var(--safe-b
 .fs-tbl tr.live .cs { text-decoration: underline dotted; }
 .fs-note { font-weight: 700; }
 #fsFlagSeg[hidden] { display: none !important; }
+
+/* METAR & TAF → SNOWTAM (snowtam.js) */
+.app-snow .wx-sec { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 14px 0 4px; font-size: 12px; letter-spacing: 1.5px; font-weight: 700; }
+.app-snow .wx-age { font-weight: 400; letter-spacing: 0; opacity: .75; }
+.app-snow .wx-text { margin: 0; white-space: pre-wrap; font: 13px/1.45 var(--amono); }
+.app-snow .wx-none { margin: 8px 0; }
+.app-snow .sn-rw { font: 13px/1.45 var(--amono); }

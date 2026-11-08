@@ -158,7 +158,8 @@
     } else if (view === 'traffic') { title.textContent = 'EFHK TRAFFIC'; sub.textContent = trSub; }
     else if (view === 'wx') {
       title.textContent = 'METAR & TAF';
-      sub.textContent = wxTab === 'rep' && R ? `Reports · last ${R.opt.hours} h · ${R.count()} message${R.count() === 1 ? '' : 's'}` : `${wxIcao} · refreshed every 10 min`;
+      sub.textContent = wxTab === 'rep' && R ? `Reports · last ${R.opt.hours} h · ${R.count()} message${R.count() === 1 ? '' : 's'}`
+        : wxTab === 'snow' ? `SNOWTAM ${wxIcao}${S && S.inReplay() ? ' · replay time' : ''}` : `${wxIcao} · refreshed every 10 min`;
     }
     else if (view === 'search') { title.textContent = 'FLIGHT SEARCH'; sub.textContent = window.FlightSearch ? window.FlightSearch.summary() : ''; }
     else { title.textContent = "WHAT'S NEW"; sub.textContent = `RADAR ${window.RADAR_VERSION || ''}`; }
@@ -397,35 +398,49 @@
       $('wxBodyM').innerHTML = sec('METAR', d.metar, d.metar_time, d.metar_error, 90) + sec('TAF', d.taf, d.taf_time, d.taf_error, 720);
     } catch (_) { $('wxBodyM').innerHTML = '<p class="app-none">Radar server not reachable.</p>'; }
   }
-  $('wxChips').addEventListener('click', e => { const b = e.target.closest('button[data-icao]'); if (!b) return; wxIcao = b.dataset.icao; ls('wxIcao', wxIcao); $('wxBodyM').textContent = 'Loading…'; wxLoad(); });
+  $('wxChips').addEventListener('click', e => { const b = e.target.closest('button[data-icao]'); if (!b) return; wxIcao = b.dataset.icao; ls('wxIcao', wxIcao); if (S) S.setIcao(wxIcao); $('wxBodyM').textContent = 'Loading…'; wxLoad(); });
   $('wxForm').addEventListener('submit', e => {
     e.preventDefault();
     const v = ($('wxIcao').value || '').trim().toUpperCase();
     if (!ICAO_RE.test(v)) { toast('An ICAO code has 4 letters, e.g. EFOU.', 2500); return; }
-    wxIcao = v; ls('wxIcao', v);
+    wxIcao = v; ls('wxIcao', v); if (S) S.setIcao(v);
     wxList = [v, ...wxList.filter(x => x !== v)].slice(0, 6); ls('wxList', wxList.join(','));
     $('wxIcao').value = ''; $('wxIcao').blur();
     $('wxBodyM').textContent = 'Loading…'; wxLoad();
   });
 
   // ---- METAR & TAF page: tab REPORTS (pilot reports from MODE-S Wind, reports.js) ----
+  // ---- and tab SNOWTAM (snowtam.js): the runway conditions of the chosen airport ----
   const R = typeof WxReports !== 'undefined' ? WxReports : null;
-  let wxTab = ls('wxTab') === 'rep' && R ? 'rep' : 'wx';
+  const S = typeof WxSnow !== 'undefined' ? WxSnow : null;
+  let wxTab = ls('wxTab') === 'rep' && R ? 'rep' : ls('wxTab') === 'snow' && S ? 'snow' : 'wx';
   function wxShowTab(t) {
     wxTab = t; ls('wxTab', t);
     document.querySelectorAll('#wxTabsM button').forEach(b => b.classList.toggle('on', b.dataset.wxtab === t));
-    const rep = t === 'rep';
-    document.querySelector('#vWx .app-wx-bar').hidden = rep; $('wxBodyM').hidden = rep;
-    $('wxRepBarM').hidden = !rep; $('wxRepListM').hidden = !rep;
+    const rep = t === 'rep', snow = t === 'snow';
+    document.querySelector('#vWx .app-wx-bar').hidden = rep; $('wxBodyM').hidden = t !== 'wx';
+    $('wxRepBarM').hidden = !rep; $('wxRepListM').hidden = !rep; $('wxSnowM').hidden = !snow;
     if (rep && R) { R.load(); renderRepM(); }
+    if (snow && S) { S.load(); renderSnowM(); }
     updateBar();
   }
+  function wxDots() { $('appWxDot').hidden = !((R && R.hasNew()) || (S && S.hasNew())); menuDot(); }
+  function renderSnowM() {
+    if (!S) return;
+    $('wxSnowDotM').hidden = !S.hasNew();
+    wxDots();
+    if (view !== 'wx' || wxTab !== 'snow') return;
+    $('wxSnowM').innerHTML = S.html() + `<div class="rp-foot">${S.footer()}</div>`;
+    S.markSeen();
+    updateBar();
+  }
+  if (S) { S.setIcao(wxIcao); S.onChange(renderSnowM); }
   function renderRepM() {
     if (!R) return;
     const list = R.filtered(), dot = R.hasNew();
     $('wxRepNM').textContent = `(${list.length})`;
-    $('wxRepDotM').hidden = !dot; $('appWxDot').hidden = !dot;
-    menuDot();
+    $('wxRepDotM').hidden = !dot;
+    wxDots();
     if (view !== 'wx' || wxTab !== 'rep') return;
     $('wxRepBarM').innerHTML = R.barHtml();
     $('wxRepListM').innerHTML = R.html(list) + `<div class="rp-foot">${R.footer()}</div>`;
@@ -440,7 +455,7 @@
   // ---- What's new (/api/whatsnew; the dot marks a version not opened in the app yet) ----
   const ver = window.RADAR_VERSION || '';
   // the ☰ dot: an unread What's new or a new pilot report near EFHK
-  function menuDot() { $('appMenuDot').hidden = $('appNewsDot').hidden && (!R || !R.hasNew()); }
+  function menuDot() { $('appMenuDot').hidden = $('appNewsDot').hidden && (!R || !R.hasNew()) && (!S || !S.hasNew()); }
   if (ver && ls('seenVersion') !== ver) { $('appNewsDot').hidden = false; }
   menuDot();
   const inline = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
