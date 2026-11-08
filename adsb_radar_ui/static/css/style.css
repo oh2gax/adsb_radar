@@ -247,6 +247,7 @@ body .stage .overlayBtns .btn:hover { opacity: 1; filter: none; }
 .rp-it { border-top: 1px dotted var(--radar-ring); padding: 5px 0 6px; }
 .rp-h { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .rp-h .rp-t { font-weight: 700; } .rp-h .rp-k { font-weight: 700; min-width: 52px; }
+.rp-h .rp-age { margin-left: auto; opacity: .65; white-space: nowrap; }
 .rp-near { border: 1px solid var(--radar-text); padding: 0 4px; font-size: 10px; }
 .rp-raw { margin-top: 2px; opacity: 0.92; white-space: pre-wrap; word-break: break-word; }
 .rp-raw b { font-weight: 700; }

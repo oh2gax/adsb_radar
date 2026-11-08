@@ -12,6 +12,16 @@ const WxReports = (() => {
   const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pad = n => String(n).padStart(2, '0');
   const hhmm = t => { const d = new Date(t * 1000); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+  // how old a report is: "just now", "12 min ago", "2 h 43 min ago", "1 d 5 h ago"
+  function age(t) {
+    const m = Math.floor((Date.now() / 1000 - t) / 60);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    if (m < 1440) return `${Math.floor(m / 60)} h ${m % 60} min ago`;
+    return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h ago`;
+  }
+  // the ages on screen move on by themselves (the list is fetched again only every few minutes)
+  setInterval(() => document.querySelectorAll('.rp-age[data-t]').forEach(e => { e.textContent = age(+e.dataset.t); }), 30000);
   const dayKey = t => new Date(t * 1000).toISOString().slice(0, 10);
   const GROUP = { ARS: 'ARS', AIREP: 'ARS', WXREP: 'WXREP', SIGMET: 'SIGMET', AIRMET: 'SIGMET' };
   const PH_RE = /\b((?:FBL|LGT|MOD|SEV|HVY)\s+)?(TURB|ICE|ICG|MTW|LLWS|WS|INVERSION|INV|TSGR|TS|VA|SS|CB|DS)\b/g;
@@ -71,7 +81,8 @@ const WxReports = (() => {
       if (day !== prev) { const d = new Date(i.t * 1000); out += `<div class="rp-day">── ${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}. ──</div>`; prev = day; }
       out += `<div class="rp-it"><div class="rp-h"><span class="rp-t">${hhmm(i.t)}</span><span class="rp-k">${esc(i.kind)}</span>` +
              `<span>${esc(i.ident)}</span><span class="${i.sev ? 'rp-sev' : ''}">${esc(i.phen)}</span><span>${esc(i.height)}</span>` +
-             (i.near && i.group !== 'METARWS' ? `<span class="rp-near">${esc(data.station || 'EFHK')}</span>` : '') + '</div>' +
+             (i.near && i.group !== 'METARWS' ? `<span class="rp-near">${esc(data.station || 'EFHK')}</span>` : '') +
+             `<span class="rp-age" data-t="${i.t}">${age(i.t)}</span></div>` +
              `<div class="rp-raw">${hl(i.raw, i.group === 'METARWS')}</div></div>`;
     }
     return out;
