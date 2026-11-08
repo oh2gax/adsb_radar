@@ -409,3 +409,8 @@ body.theme-full-el .tl-window .sq.emg, body.theme-full-el-yellow .tl-window .sq.
 .fs-window .tr-table td.fs-ev { white-space: nowrap; }
 .fs-window .tr-table td.fs-rp { padding: 1px 8px 1px 0; }
 .fs-window .fs-note { font-weight: 700; }
+/* the windows' focus: the theme's colour, not the browser's own (blue) ring */
+.atc-window :focus, .rp-window :focus { outline: none; }
+.atc-window :focus-visible, .rp-window :focus-visible { outline: 1px dotted var(--radar-text); outline-offset: 1px; }
+.atc-window input[type=text]:focus, .atc-window select:focus, .rp-window select:focus { outline: none; box-shadow: inset 0 0 0 1px var(--radar-text); }
+.atc-window, .rp-window { accent-color: var(--radar-text); }
