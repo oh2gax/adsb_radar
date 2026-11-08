@@ -1468,10 +1468,61 @@ def api_replay_track(icao):
         abort(400)
     if _replay_limited():
         return jsonify({"error": "too many requests - wait a minute"}), 429
+    try:                                                   # ?t0=&t1=: just that span (a flight found by the search)
+        a, b = float(request.args.get("t0", "")), float(request.args.get("t1", ""))
+        if not (0 <= b - a <= 12 * 3600):
+            abort(400)
+        r = _json_response(_replay.track_between(icao, a, b))
+        if b < time.time() - 120:
+            r.headers["Cache-Control"] = "public, max-age=3600"
+        return r
+    except ValueError:
+        pass
     r = _json_response(_replay.track(icao, t))
     if t + 3600 < time.time() - 120:
         r.headers["Cache-Control"] = "public, max-age=3600"
     return r
+
+
+def _flight_matcher(q):
+    """The search words (as the FILTER): ICAO24 codes, ranges (600000-6FFFFF), registrations (OH-LVA, also
+    without the dash), callsigns; * = any characters. None = every flight."""
+    words = [w for w in re.split(r"[\s,;]+", (q or "").upper()) if w][:20]
+    if not words:
+        return None
+    tests = []
+    for w in words:
+        m = re.fullmatch(r"([0-9A-F]{6})-([0-9A-F]{6})", w)
+        if m:
+            a, b = int(m.group(1), 16), int(m.group(2), 16)
+            tests.append(lambda f, a=a, b=b: re.fullmatch(r"[0-9A-F]{6}", f["icao"] or "") is not None
+                         and a <= int(f["icao"], 16) <= b)
+        elif "*" in w:
+            rx = re.compile("^" + ".*".join(re.escape(x) for x in w.split("*")) + "$")
+            tests.append(lambda f, rx=rx: any(rx.match(v) for v in (f["icao"], f["cs"], f["reg"]) if v))
+        else:
+            nd = w.replace("-", "")
+            tests.append(lambda f, w=w, nd=nd: w in (f["icao"], (f["cs"] or "").upper())
+                         or (f["reg"] or "").upper().replace("-", "") == nd)
+    return lambda f: any(t(f) for t in tests)
+
+
+@app.route("/api/flights")
+def api_flights():
+    """Flight search (the FLIGHT SEARCH window): the recorded flights between ?from= and ?to= (epoch, at most
+    31 days) whose ICAO24, registration or callsign matches ?q= (empty = all), newest first, at most 500."""
+    try:
+        t1 = float(request.args.get("to") or time.time())
+        t0 = float(request.args.get("from") or (t1 - 86400))
+    except ValueError:
+        abort(400)
+    if t1 < t0 or t1 - t0 > 31 * 86400:
+        abort(400)
+    if _replay_limited():
+        return jsonify({"error": "too many requests - wait a minute"}), 429
+    d = _replay.flights(t0, t1, _flight_matcher(request.args.get("q")), limit=500)
+    d.update(t0=t0, t1=t1, q=request.args.get("q") or "")
+    return _json_response(d)
 
 
 @app.route("/api/replay/events")

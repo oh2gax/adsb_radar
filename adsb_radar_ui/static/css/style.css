@@ -392,3 +392,20 @@ body.theme-full-el .tl-window .sq.emg, body.theme-full-el-yellow .tl-window .sq.
 .wn-window .wn-gbtns { display: flex; gap: 8px; margin: 6px 0 2px; }
 .wn-window .wn-gbtn { color: var(--radar-text); border: 1px solid var(--radar-text); padding: 1px 8px; text-decoration: none; font-size: 11px; }
 .wn-window .wn-gbtn:hover { background: var(--radar-text); color: var(--radar-bg); }
+
+/* FLIGHT SEARCH window (flightsearch.js): the EFHK TRAFFIC window's look */
+.fs-window { top: 60px; right: auto; left: max(20px, calc(50% - 290px)); width: 580px; height: 380px; min-width: 380px; }
+.fs-window .fs-bar { align-items: center; gap: 6px 10px; }
+.fs-window .fs-q, .fs-window select, .fs-window .fs-go { font: inherit; font-size: 11px; color: var(--radar-text); background: var(--radar-bg);
+  border: 1px solid var(--radar-text); padding: 1px 4px; }
+.fs-window .fs-q { flex: 1 1 200px; min-width: 0; padding: 2px 6px; }
+.fs-window .fs-q::placeholder { color: var(--radar-text); opacity: 0.55; }
+.fs-window .fs-go { cursor: pointer; padding: 2px 10px; font-weight: 700; }
+.fs-window .fs-go:hover { background: var(--radar-text); color: var(--radar-bg); }
+.fs-window select { padding: 1px 2px; }
+.fs-window .fs-when { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.fs-window .fs-when[hidden] { display: none; }
+.fs-window .fs-when select + select { margin-left: 2px; }
+.fs-window .tr-table td.fs-ev { white-space: nowrap; }
+.fs-window .tr-table td.fs-rp { padding: 1px 8px 1px 0; }
+.fs-window .fs-note { font-weight: 700; }

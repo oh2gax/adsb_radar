@@ -51,7 +51,7 @@
   const optText = id => { const e = $(id); return e && e.selectedOptions[0] ? (e.selectedOptions[0].dataset.s || e.selectedOptions[0].text) : ''; };
   const summary = {
     view: () => (($('rangeNm') || {}).value || '') + ' NM · ' + optText('themeSelect'),
-    windows: () => ['tlOn', 'trOn', 'wxOn'].filter(id => $(id) && $(id).checked).length + ' open',
+    windows: () => ['tlOn', 'trOn', 'fsOn', 'wxOn'].filter(id => $(id) && $(id).checked).length + ' open',
     labels: () => optText('labelStyle').replace('TOPSKY', 'TopSky').replace('CLASSIC', 'Classic'),
     targets: () => [$('showVector') && $('showVector').checked ? 'vector' : '', $('showTrail') && $('showTrail').checked ? 'trail' : '', $('soloOn') && $('soloOn').checked ? 'SOLO' : ''].filter(Boolean).join(' · '),
     map: () => (side.querySelectorAll('#overlayList input[data-ovcat]:checked').length) + ' line sets',

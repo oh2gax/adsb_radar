@@ -5,7 +5,10 @@ landings, departures) and the METARs, kept REPLAY_DAYS days, for the replay of t
 Storage: one SQLite file per UTC day (data/replay/YYYY-MM-DD.db). One row per aircraft per minute
 ("block"): its samples of that minute, delta-coded integers (lat / lon 1e-5 deg, altitude 25 ft, ground
 speed 1 kt, track 0.1 deg, vertical rate 64 fpm), the label values and the Comm-B values when they change,
-zlib-compressed JSON. The current minute stays in memory; at each full minute the minute that ended is
+zlib-compressed JSON. Each file also has a flight index (table "flights": one row per aircraft and
+callsign while it is seen with gaps of at most FLIGHT_GAP_SEC; for the flight search): written with the
+blocks, and built once from the blocks for files recorded before it existed (index_backfill).
+The current minute stays in memory; at each full minute the minute that ended is
 written in one transaction (a restart loses at most the current minute). Keeping the days = deleting the
 files of the older days. Writing stops (status error) while the disk has less than REPLAY_MIN_FREE_GB free.
 
@@ -27,6 +30,8 @@ import zlib
 from datetime import datetime, timezone, timedelta
 
 FLUSH_CHECK_SEC = 2.0
+FLIGHT_GAP_SEC = 10 * 60         # a longer gap (or another callsign) starts a new flight in the index
+FLIGHTS_V = "1"                  # the version of the flight index (meta flights_v): another one rebuilds it
 
 
 def _day(t):
@@ -100,6 +105,24 @@ def decode_block(blob):
     return {"s": rows, "id": b.get("id", []), "cb": b.get("cb", [])}
 
 
+def minute_summary(samples, ids):
+    """One aircraft in one minute: (callsign, reg, type, first lat/lon, last lat/lon) from its samples
+    ([sec, lat, lon, ...]) and label rows ([sec, callsign, squawk, sel, reg, type])."""
+    cs = reg = typ = None
+    for i in ids:
+        cs = i[1] or cs
+        reg = (i[4] if len(i) > 4 else None) or reg
+        typ = (i[5] if len(i) > 5 else None) or typ
+    pos = [(r[1], r[2]) for r in samples if r[1] is not None and r[2] is not None]
+    p0, p1 = (pos[0], pos[-1]) if pos else ((None, None), (None, None))
+    return cs, reg, typ, p0, p1
+
+
+def _same_flight(o, minute, cs):
+    """Does an aircraft seen in `minute` with callsign `cs` continue the open flight o?"""
+    return minute - o["last"] <= FLIGHT_GAP_SEC and (not cs or not o["cs"] or cs == o["cs"])
+
+
 class ReplayRecorder:
     def __init__(self, directory, days=30, range_nm=150.0, center=(60.3172, 24.9633), min_free_gb=5.0):
         self.dir = directory
@@ -115,6 +138,9 @@ class ReplayRecorder:
         self.pending = []           # (minute, {icao: buf}, events, metars) ready to write
         self.events, self.metars = [], []
         self.conns = {}             # day -> sqlite connection
+        self.open = {}              # icao -> the flight being indexed: {day, rowid, cs, last}
+        self.started_minute = int(time.time() // 60) * 60   # minutes before this: indexed by index_backfill
+        self.backfill = {"pending": [], "done": [], "error": None}
         self.error = None
         self.disk_full = False
         self.n_samples = 0
@@ -192,6 +218,14 @@ class ReplayRecorder:
     # ---- writing ----
     def start(self):
         threading.Thread(target=self._writer, name="replay", daemon=True).start()
+        threading.Thread(target=self.index_backfill, name="replay-index", daemon=True).start()
+
+    @staticmethod
+    def _flights_table(c):
+        c.execute("CREATE TABLE IF NOT EXISTS flights (icao TEXT NOT NULL, cs TEXT, reg TEXT, typ TEXT, "
+                  "first INTEGER NOT NULL, last INTEGER NOT NULL, la0 REAL, lo0 REAL, la1 REAL, lo1 REAL)")
+        c.execute("CREATE INDEX IF NOT EXISTS flights_last ON flights (last)")
+        c.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
 
     def _conn(self, day):
         c = self.conns.get(day)
@@ -205,6 +239,9 @@ class ReplayRecorder:
             c.execute("CREATE TABLE IF NOT EXISTS events (t REAL NOT NULL, kind TEXT, icao TEXT, callsign TEXT, rwy TEXT, "
                       "ga INTEGER, low INTEGER)")
             c.execute("CREATE TABLE IF NOT EXISTS metar (t REAL NOT NULL, station TEXT, text TEXT)")
+            self._flights_table(c)
+            if c.execute("SELECT 1 FROM blocks WHERE minute < ? LIMIT 1", (self.started_minute,)).fetchone() is None:
+                c.execute("INSERT OR REPLACE INTO meta VALUES ('flights_v', ?)", (FLIGHTS_V,))   # nothing older to index
             c.commit()
             for d in [k for k in self.conns if k < day]:          # yesterday's file is finished
                 try:
@@ -238,6 +275,10 @@ class ReplayRecorder:
             nbytes += len(blob); nsamp += len(b["s"])
         c.executemany("INSERT OR REPLACE INTO blocks VALUES (?,?,?)", rows)
         c.execute("INSERT OR REPLACE INTO minutes VALUES (?,?,?)", (minute, len(rows), nsamp))
+        try:
+            self._index_minute(c, _day(minute), minute, buf)
+        except Exception as e:                    # the index must never stop the recording
+            print(f"[replay] flight index: {e}", flush=True)
         if events:
             c.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?)",
                           [(e["t"], e["kind"], e["icao"], e.get("callsign"), e.get("rwy"), e.get("ga") or 0,
@@ -250,6 +291,99 @@ class ReplayRecorder:
         self.bytes_written += nbytes
         self.last_write = time.time()
         self.error = None
+
+    def _index_minute(self, c, day, minute, buf):
+        """The flight index: continue each aircraft's open flight or start a new one."""
+        for icao, b in buf.items():
+            if not b["s"]:
+                continue
+            cs, reg, typ, p0, p1 = minute_summary(b["s"], b["id"])
+            o = self.open.get(icao)
+            if o and o["day"] == day and _same_flight(o, minute, cs):
+                c.execute("UPDATE flights SET last = ?, cs = COALESCE(cs, ?), reg = COALESCE(?, reg), typ = COALESCE(?, typ), "
+                          "la1 = COALESCE(?, la1), lo1 = COALESCE(?, lo1) WHERE rowid = ?",
+                          (minute, cs, reg, typ, p1[0], p1[1], o["rowid"]))
+                o["last"] = minute
+                o["cs"] = o["cs"] or cs
+            else:
+                cur = c.execute("INSERT INTO flights VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                (icao, cs, reg, typ, minute, minute, p0[0], p0[1], p1[0], p1[1]))
+                self.open[icao] = {"day": day, "rowid": cur.lastrowid, "cs": cs, "last": minute}
+        for icao in [k for k, o in self.open.items() if minute - o["last"] > FLIGHT_GAP_SEC]:
+            del self.open[icao]
+
+    def index_backfill(self):
+        """Build the flight index of the day files recorded before it existed (newest first), from their
+        blocks, minute by minute; written in one short transaction per day (the recorder keeps writing)."""
+        time.sleep(20)
+        try:
+            files = sorted((f[:10] for f in os.listdir(self.dir) if f.endswith(".db") and len(f) == 13), reverse=True)
+        except OSError:
+            return
+        todo = []
+        for day in files:
+            try:
+                c = sqlite3.connect(os.path.join(self.dir, day + ".db"), timeout=30)
+                try:
+                    self._flights_table(c); c.commit()
+                    v = c.execute("SELECT v FROM meta WHERE k = 'flights_v'").fetchone()
+                finally:
+                    c.close()
+                if not v or v[0] != FLIGHTS_V:
+                    todo.append(day)
+            except sqlite3.Error as e:
+                print(f"[replay] flight index {day}: {e}", flush=True)
+        self.backfill["pending"] = list(todo)
+        for day in todo:
+            t0 = time.time()
+            try:
+                n = self._backfill_day(day)
+                print(f"[replay] flight index {day}: {n} flights ({time.time() - t0:.0f} s)", flush=True)
+                self.backfill["done"].append(day)
+            except Exception as e:
+                self.backfill["error"] = f"{day}: {e}"
+                print(f"[replay] flight index {day} failed: {e}", flush=True)
+            self.backfill["pending"].remove(day)
+
+    def _backfill_day(self, day):
+        limit = self.started_minute                 # newer minutes: indexed by the recorder itself
+        path = os.path.join(self.dir, day + ".db")
+        rows, opened = [], {}
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        try:
+            cur = c.execute("SELECT minute, icao, data FROM blocks WHERE minute < ? ORDER BY minute", (limit,))
+            k = 0
+            for minute, icao, blob in cur:
+                d = decode_block(blob)
+                if not d["s"]:
+                    continue
+                cs, reg, typ, p0, p1 = minute_summary(d["s"], d["id"])
+                o = opened.get(icao)
+                if o and _same_flight(o, minute, cs):
+                    o.update(last=minute, cs=o["cs"] or cs, reg=reg or o["reg"], typ=typ or o["typ"])
+                    if p1[0] is not None:
+                        o["la1"], o["lo1"] = p1
+                else:
+                    o = opened[icao] = {"icao": icao, "cs": cs, "reg": reg, "typ": typ, "first": minute, "last": minute,
+                                        "la0": p0[0], "lo0": p0[1], "la1": p1[0], "lo1": p1[1]}
+                    rows.append(o)
+                k += 1
+                if k % 500 == 0:
+                    time.sleep(0.01)                # leave the CPU to the radar
+        finally:
+            c.close()
+        c = sqlite3.connect(path, timeout=30)
+        try:
+            self._flights_table(c)
+            c.execute("DELETE FROM flights WHERE first < ?", (limit,))
+            c.executemany("INSERT INTO flights VALUES (?,?,?,?,?,?,?,?,?,?)",
+                          [(r["icao"], r["cs"], r["reg"], r["typ"], r["first"], r["last"], r["la0"], r["lo0"], r["la1"], r["lo1"])
+                           for r in rows])
+            c.execute("INSERT OR REPLACE INTO meta VALUES ('flights_v', ?)", (FLIGHTS_V,))
+            c.commit()
+        finally:
+            c.close()
+        return len(rows)
 
     def _purge(self):
         """Delete the day files older than `days` days."""
@@ -402,6 +536,80 @@ class ReplayRecorder:
             pick = pick[::step] + [pick[-1]]
         return {"icao": icao, "points": pick, "live": True, "until": m1 + 59}
 
+    def flights(self, t0, t1, match=None, limit=500):
+        """The flights seen between t0 and t1 (the flight index), newest first, at most `limit`:
+        [{icao, cs, reg, type, first, last, la0, lo0, la1, lo1, ev: [[t, kind, rwy, ga], ...]}].
+        Rows of one flight split by midnight or a restart are joined. match(flight) -> bool chooses.
+        Also says which days are not indexed yet (index_backfill still running)."""
+        rows, pending, evs = [], [], []
+        for day in self._days_between(t0, t1):
+            c = self._ro(day)
+            if c is None:
+                continue
+            try:
+                try:
+                    v = c.execute("SELECT v FROM meta WHERE k = 'flights_v'").fetchone()
+                    if not v or v[0] != FLIGHTS_V:
+                        pending.append(day)
+                    rows += c.execute("SELECT icao, cs, reg, typ, first, last, la0, lo0, la1, lo1 FROM flights "
+                                      "WHERE last >= ? AND first <= ?", (int(t0 // 60) * 60, t1)).fetchall()
+                except sqlite3.OperationalError:          # no index in this file yet
+                    pending.append(day)
+                    continue
+                evs += c.execute("SELECT t, kind, icao, rwy, ga FROM events WHERE t >= ? AND t <= ?",
+                                 (t0 - 3600, t1 + 3600)).fetchall()
+            finally:
+                c.close()
+        rows.sort(key=lambda r: (r[0], r[4]))
+        fl = []
+        for icao, cs, reg, typ, first, last, la0, lo0, la1, lo1 in rows:
+            f = fl[-1] if fl else None
+            if f and f["icao"] == icao and first - f["last"] <= FLIGHT_GAP_SEC and (not cs or not f["cs"] or cs == f["cs"]):
+                f["last"] = max(f["last"], last)
+                f["cs"] = f["cs"] or cs; f["reg"] = reg or f["reg"]; f["type"] = typ or f["type"]
+                if la1 is not None:
+                    f["la1"], f["lo1"] = la1, lo1
+                continue
+            fl.append({"icao": icao, "cs": cs, "reg": reg, "type": typ, "first": first, "last": last,
+                       "la0": la0, "lo0": lo0, "la1": la1, "lo1": lo1})
+        for f in fl:
+            f["last"] += 59                                # the end of its last minute
+        if match:
+            fl = [f for f in fl if match(f)]
+        fl.sort(key=lambda f: f["first"], reverse=True)
+        more = len(fl) > limit
+        fl = fl[:limit]
+        by_icao = {}
+        for t, kind, icao, rwy, ga in evs:
+            by_icao.setdefault(icao, []).append((t, kind, rwy, ga))
+        for f in fl:
+            f["ev"] = sorted([round(t), k, r, g or 0] for t, k, r, g in by_icao.get(f["icao"], [])
+                             if f["first"] - 60 <= t <= f["last"] + 60 and k in ("arr", "dep"))
+        return {"flights": fl, "more": more, "pending": sorted(set(pending))}
+
+    def track_between(self, icao, t0, t1, max_points=4000):
+        """The recorded points of `icao` from t0 to t1: [[t, lat, lon, alt, src]]."""
+        icao = (icao or "").upper()
+        m0, m1 = int(t0 // 60) * 60, int(t1 // 60) * 60
+        pts = []
+        for day in self._days_between(m0, m1):
+            c = self._ro(day)
+            if c is None:
+                continue
+            try:
+                rows = c.execute("SELECT minute, data FROM blocks WHERE minute >= ? AND minute <= ? AND icao = ? ORDER BY minute",
+                                 (m0, m1, icao)).fetchall()
+            finally:
+                c.close()
+            for minute, blob in rows:
+                for r in decode_block(blob)["s"]:
+                    if r[1] is not None and r[2] is not None and t0 <= minute + r[0] <= t1:
+                        pts.append([minute + r[0], r[1], r[2], r[3], r[7]])
+        if len(pts) > max_points:
+            step = -(-len(pts) // max_points)
+            pts = pts[::step] + [pts[-1]]
+        return {"icao": icao, "points": pts, "live": t1 > time.time() - 120, "until": t1}
+
     def events_between(self, t0, t1):
         """The go-arounds, landings and departures recorded between t0 and t1."""
         out = []
@@ -439,4 +647,6 @@ class ReplayRecorder:
                 "last": days[-1]["last"] if days else None, "samples": self.n_samples, "blocks": self.n_blocks,
                 "bytes_per_sample": round(per, 2) if per else None,
                 "last_write_age": round(time.time() - self.last_write, 1) if self.last_write else None,
-                "aircraft_this_minute": len(self.buf), "error": self.error}
+                "aircraft_this_minute": len(self.buf), "error": self.error,
+                "flight_index": {"pending": list(self.backfill["pending"]), "done": len(self.backfill["done"]),
+                                 "error": self.backfill["error"]}}

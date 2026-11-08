@@ -66,6 +66,10 @@ top-left logo; nothing has to be edited by hand.
   close, on / off buttons (dark = on), button rows for choices, « hides the pane
 - **TRAFFIC** window: all aircraft in a movable / resizable table, sortable, a row click selects the aircraft
   (`static/js/trafficlist.js`)
+- **FLIGHT SEARCH** window (`static/js/flightsearch.js`, `/api/flights`): the flights of the replay recording
+  (30 days, 150 NM) by registration, ICAO24 or callsign (`*` = any, empty = all) today, on one day or in a UTC
+  time range, with their EFHK landing / departure; a row click draws the flight's track (bringing it into
+  view), ▶ replays it
 - Four themes, label overlap avoidance, a filter by ICAO24 code / range, registration or callsign (`*` = any), Solo (only the selected aircraft)
 - "FEED LOST" warning when the feed stops; targets are cleared after 30 s
 - All viewer settings are kept in the browser (localStorage); "Reset UI" clears them. A new browser starts with
@@ -188,6 +192,13 @@ Comm-B, in tests). The minute in memory is written when it ends; older days than
 are deleted hourly; writing pauses while the disk has less than `REPLAY_MIN_FREE_GB` (5) free.
 `/api/ehs_status` → `replay` shows the size, bytes per sample and errors.
 
+Each day file also has a **flight index** (table `flights`: one row per aircraft and callsign while it is seen
+with gaps of at most 10 minutes — ICAO24, callsign, registration, type, first / last minute, first / last
+position), written with the blocks. Files recorded before the index existed get it once, in the
+background after a start (newest day first, from their blocks; `/api/ehs_status` → `replay` →
+`flight_index`). The FLIGHT SEARCH reads it (`/api/flights`), joining a flight split by midnight or a
+restart.
+
 The replay screen (`static/js/replay.js`, desktop): the bar and the banner are built by the script;
 it fetches 5-minute chunks (`/api/replay/chunk`, step 1–10 s by the speed, the next one in advance),
 interpolates the positions between samples and hands them to `radar.js` through `ingestAircraft()`
@@ -294,7 +305,8 @@ A TCP server that sends one JSON array of aircraft per connection and closes it:
 |---|---|
 | `/api/replay/range` | the replay recorder's days, first / last recorded second |
 | `/api/replay/chunk?t=&min=1..10&step=1\|2\|5\|10` | all recorded aircraft for 1–10 minutes from `t` (samples, labels, Comm-B with `decl`, events, METAR) |
-| `/api/replay/track/<hex>?t=` | recorded history line around time `t` (3 h before, 1 h after) |
+| `/api/replay/track/<hex>?t=` | recorded history line around time `t` (3 h before, 1 h after); with `&t0=&t1=` exactly that span (at most 12 h) |
+| `/api/flights?q=&from=&to=` | flight search: recorded flights between `from` and `to` (epoch, at most 31 days) matching `q` (ICAO24, ranges, registrations, callsigns, `*`; empty = all), newest first, at most 500, with their EFHK movements; `pending` = days still being indexed |
 | `/api/replay/events?t0=&t1=` | recorded go-arounds, landings and departures (at most 2 days) |
 | `/api/wx/reports` | MODE-S Wind's pilot reports (24 h) and METARs with windshear, cached 60 s |
 | `/app`, `/app.webmanifest` | the mobile app and its web-app manifest |

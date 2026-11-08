@@ -317,11 +317,13 @@ const HIST_POLL_MS = 2000;
 const HIST_GAP_SEC = 120;        // no positions for longer than this: that part is drawn dashed
 let hist = null;                 // {hex, follow, live, tag, pts: [[t, lat, lon, alt], ...], seq}
 let histSeq = 0, histLastSel = null;
-async function histFetch(hex, q){
-  // in a replay: that flight from the replay recording, up to an hour past the replay time (drawn up to it)
-  const url = replayActive() ? `/api/replay/track/${encodeURIComponent(hex)}?t=${Math.round(radarNow() / 1000)}`
+async function histFetch(hex, q, span){
+  // in a replay: that flight from the replay recording, up to an hour past the replay time (drawn up to it);
+  // span [t0, t1]: just that part of the replay recording (a flight found by the FLIGHT SEARCH, 30 days)
+  const url = span ? `/api/replay/track/${encodeURIComponent(hex)}?t=${span[1]}&t0=${span[0]}&t1=${span[1]}`
+            : replayActive() ? `/api/replay/track/${encodeURIComponent(hex)}?t=${Math.round(radarNow() / 1000)}`
                              : `/api/track/${encodeURIComponent(hex)}${q || ''}`;
-  const r = await fetch(url, {cache: replayActive() ? 'default' : 'no-store'});
+  const r = await fetch(url, {cache: span || replayActive() ? 'default' : 'no-store'});
   if(!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
@@ -360,13 +362,17 @@ function histSync(){
 // on the scope is selected like a click on it; an earlier flight is shown alone, tagged.
 // Resolves to the number of points found (0: that flight was not recorded; -1: not recorded, but the
 // aircraft is on the scope now and was selected instead).
-window.radarShowTrack = async (hex, t, tag) => {
+// opt.span [t0, t1]: that span of the replay recording (FLIGHT SEARCH); opt.fit: a flight with no point on
+// the scope is brought into view (centre and range changed).
+window.radarShowTrack = async (hex, t, tag, opt) => {
   hex = String(hex || '').toUpperCase();
+  opt = opt || {};
   const my = ++histSeq;
   let d;
-  try{ d = await histFetch(hex, Number.isFinite(t) ? `?t=${t}` : ''); }catch(_){ return 0; }
+  try{ d = await histFetch(hex, Number.isFinite(t) ? `?t=${t}` : '', opt.span); }catch(_){ return 0; }
   if(my !== histSeq) return (d.points || []).length;
   const pts = (d.points || []).map(p => [p[0], p[1], p[2], p[3]]);
+  if(opt.fit && pts.length) fitTrack(pts);
   if(d.live && window.radarHasAircraft(hex)){
     window.radarSelect(hex);
     histLastSel = hex;
@@ -385,6 +391,18 @@ window.radarShowTrack = async (hex, t, tag) => {
   requestDraw();
   return pts.length;
 };
+// a track none of whose points is on the scope: centre on it, with a range that shows all of it
+function fitTrack(pts){
+  const kx = Math.cos(center.lat * Math.PI / 180);
+  const inView = pts.some(p => Math.hypot((p[1] - center.lat) * 60, (p[2] - center.lon) * 60 * kx) <= rangeNm);
+  if(inView) return;
+  let a = 90, b = -90, c = 180, e = -180;
+  for(const p of pts){ a = Math.min(a, p[1]); b = Math.max(b, p[1]); c = Math.min(c, p[2]); e = Math.max(e, p[2]); }
+  const la = (a + b) / 2, lo = (c + e) / 2, k = Math.cos(la * Math.PI / 180);
+  const half = Math.max((b - a) * 30, (e - c) * 30 * k);
+  setCenter(la, lo, true);
+  setRange(Math.max(10, Math.ceil(half * 1.25 / 5) * 5));
+}
 window.radarClearTrack = () => { if(tsUi) tsUi.select(null); classicSel = null; histClear(); };
 window.radarTrackShown = () => hist ? hist.hex : null;
 // ARS markers: a small open diamond at the reported position and the report in short
