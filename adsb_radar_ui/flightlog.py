@@ -132,6 +132,22 @@ def sql_match(words):
     return "(" + " OR ".join(parts) + ")", args
 
 
+def dedupe_ev(ev):
+    """The EFHK movements of a flight with the same landing / departure recorded twice (before the fix in
+    movements.py: an aircraft seen again after a gap in the reception) joined: the runway kept, the most
+    go-arounds."""
+    out = []
+    for e in sorted(ev or [], key=lambda e: e[0]):
+        p = next((x for x in out if x[1] == e[1] and abs(e[0] - x[0]) < 900), None)
+        if p is None:
+            out.append(list(e))
+            continue
+        if not p[2] and e[2]:
+            p[0], p[2] = e[0], e[2]
+        p[3] = max(p[3] or 0, e[3] or 0)
+    return out
+
+
 def _joinable(a_last, a_cs, b_first, b_cs):
     return 0 <= b_first - a_last <= rp.FLIGHT_GAP_SEC + 60 and (not a_cs or not b_cs or a_cs == b_cs)
 
@@ -280,6 +296,7 @@ class FlightLog:
         finally:
             c.close()
         for f in fl:
+            f["ev"] = dedupe_ev(f["ev"])
             if f["lp"] and (not f["pts"] or f["pts"][-1][0] != f["lp"][0]):
                 f["pts"].append(f["lp"])
             f["last"] += 59                      # the end of its last minute
@@ -390,6 +407,7 @@ class FlightLog:
             out.append(dict(f))
         days_kept = self.rec.days
         for f in out:
+            f["ev"] = dedupe_ev(f.get("ev"))
             f["replay"] = all(self.rec.has_day(_day(t)) for t in {f["first"], f["last"]})
             f.setdefault("trk", False)
             if f.pop("joined", False) and f.get("id") and not f["replay"]:

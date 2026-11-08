@@ -58,6 +58,9 @@ LAND_CONFIRM_SEC = 60.0
 LAND_CANCEL_CLIMB_FT = 200.0
 LAND_SLOW_KT = 80.0
 LOST_SEC = 30.0                 # not heard for 30 s: lost (landed on short final, or gone)
+DEP_CS_WAIT_SEC = 90.0          # a departure found before the callsign was heard waits for it this long
+EVENT_DUP_SEC = 900.0           # a second landing / departure of the same aircraft this soon is the same one
+                                # (seen again after a gap in the reception: its state was started afresh)
 LOST_FINAL_NM = 4.0
 LOST_FINAL_FT = 1500.0
 DEP_START_NM = 6.0
@@ -117,6 +120,7 @@ class MovementDetector:
         self.lock = threading.Lock()
         self.n_events = {"arr": 0, "dep": 0, "ga": 0}
         self.recent = deque(maxlen=20)
+        self.last_ev = {}                 # (icao, kind) -> t of its last landing / departure
 
     def set_qnh(self, qnh):
         if qnh is not None and 900 < qnh < 1100:
@@ -128,6 +132,27 @@ class MovementDetector:
 
     # ---- events ----
     def _event(self, kind, icao, st, t, rwy, **extra):
+        if kind in ("arr", "dep"):
+            prev = self.last_ev.get((icao, kind))
+            if prev is not None and abs(t - prev) < EVENT_DUP_SEC:
+                return                                   # the same movement again
+            self.last_ev[(icao, kind)] = t
+            if len(self.last_ev) > 4000:
+                for k in [k for k, v in self.last_ev.items() if t - v > EVENT_DUP_SEC]:
+                    del self.last_ev[k]
+        if kind == "dep" and not st.get("cs") and "seen" in st:
+            # found within seconds of the first reception: wait for the callsign (_flush_pending)
+            st["pend"] = (kind, t, rwy, extra, st["seen"])
+            return
+        self._emit(kind, icao, st, t, rwy, **extra)
+
+    def _flush_pending(self, icao, st, now, force=False):
+        p = st.get("pend")
+        if p and (force or st.get("cs") or now - p[4] >= DEP_CS_WAIT_SEC):
+            st["pend"] = None
+            self._emit(p[0], icao, st, p[1], p[2], **p[3])
+
+    def _emit(self, kind, icao, st, t, rwy, **extra):
         ev = {"t": round(t, 1), "kind": kind, "icao": icao, "callsign": st.get("cs") or None, "rwy": rwy}
         ev.update(extra)
         self.n_events[kind] += 1
@@ -187,6 +212,7 @@ class MovementDetector:
             # aircraft no longer heard
             for icao in [k for k, st in self.state.items() if k not in seen and now - st["seen"] > LOST_SEC]:
                 st = self.state.pop(icao)
+                self._flush_pending(icao, st, now, force=True)
                 if st["land_rwy"] is not None:
                     self._landed(icao, st, st["land_t"], st["land_rwy"])
                 elif (st["phase"] == "APPROACHING" and st.get("app_along") is not None
@@ -204,7 +230,11 @@ class MovementDetector:
         lat, lon, alt = float(lat), float(lon), float(alt)
         if _dist_nm(lat, lon, *AIRPORT) > MAX_DIST_NM or alt - corr > MAX_ALT_FT:
             if icao in self.state:
-                self.state.pop(icao)
+                st = self.state.pop(icao)
+                cs = (o.get("flight") or "").strip()
+                if cs:
+                    st["cs"] = cs
+                self._flush_pending(icao, st, now, force=True)
                 self.alarm.pop(icao, None)
             return
         seen.add(icao)
@@ -220,6 +250,8 @@ class MovementDetector:
         cs = (o.get("flight") or "").strip()
         if cs:
             st["cs"] = cs
+        if st.get("pend"):
+            self._flush_pending(icao, st, now)
         if st["ring"] and now - st["ring"][-1][0] < 0.5:  # the same second again
             return
         dt = min(5.0, now - st["seen"]) if st["ring"] else 0.0
