@@ -2,6 +2,7 @@
  * the next amendment) and the sources of the active areas, NOTAM (NAV WRNG) and AUP / UUP (last / next
  * check, last change, count). Shown in the left pane's STATUS section (#dataStatus) and in the app's DATA
  * section (#appDataStatus); refreshed every minute. Times in UTC; a failed check in red (an alarm).
+ * REG DB: the registration / type databases MODE-S Wind keeps (BaseStation.sqb, aircraft_ref.db).
  * Alarms: a failed check, a check overdue (its keeper has stopped) or this status not reachable. They
  * are also in window.radarDataAlarm ('' = none), which radar.js writes on the scope ("DATA: …").
  */
@@ -37,6 +38,9 @@
     });
     const fl = d.flightlog || {};
     if (fl.error) out0.push('FLIGHT LOG FAILED');
+    const rg = d.regdb || {};
+    if (rg.error) out0.push(rg.update_failed && rg.error.startsWith('MODE-S Wind') ? 'REG DATABASE CHECK FAILED' : 'REG DATABASE FAILED');
+    else if (rg.old) out0.push('REG DATABASE OLD');
     const out = out0;
     if (failed.length) out.push(failed.join(', ') + ' CHECK FAILED');
     if (over.length) out.push(over.join(', ') + ' CHECK OVERDUE');
@@ -57,8 +61,13 @@
     const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
     const log = L ? `${(L.flights || 0).toLocaleString('en').replace(/,/g, ' ')} flights${L.first ? ' since ' + dmy(new Date(L.first * 1000).toISOString()) : ''} · ${mb(L.bytes || 0)}` +
       `<br>kept ${Math.round((L.days_kept || 731) / 365)} years` + (L.archiving ? ` · adding ${dmy(L.archiving)}` : '') : '';
+    const G = d.regdb;
+    const num = x => x == null ? '--' : Number(x).toLocaleString('en').replace(/,/g, ' ');
+    const reg = G ? `${num(G.bs_n)} + ${num(G.ref_n)} aircraft<br>updated ${hm(G.ok_ts, now)} (MODE-S Wind)` +
+      (G.old && !G.error ? `<span class="ds-err"> · older than ${G.max_age_days || 3} days</span>` : '') : '';
     return row('AIP', aip, a.error, late('aip', a, now)) + row('NOTAM', notam, n.error, late('notam', n, now)) +
-           row('AUP', aup, u.error, late('aup', u, now)) + (L ? row('FLIGHTS', log, L.error) : '');
+           row('AUP', aup, u.error, late('aup', u, now)) + (L ? row('FLIGHTS', log, L.error) : '') +
+           (G ? row('REG DB', reg, G.error) : '');
   }
   // this status could not be read: keep the last one, marked old (after two misses, ~2 min)
   function stale() {

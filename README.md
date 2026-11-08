@@ -74,7 +74,7 @@ top-left logo; nothing has to be edited by hand.
 - "FEED LOST" warning when the feed stops; targets are cleared after 30 s
 - All viewer settings are kept in the browser (localStorage); "Reset UI" clears them. A new browser starts with
   the defaults of `static/js/defaults.js` (only settings not chosen yet are filled in; the app has its own)
-- STATUS → DATA (`static/js/datastatus.js`, `/api/data_status`): what the server has downloaded and when it checks next
+- STATUS → DATA (`static/js/datastatus.js`, `/api/data_status`): what the server has downloaded and when it checks next; the flight log; the registration databases (BaseStation.sqb / aircraft_ref.db: aircraft, MODE-S Wind's last successful update from aircraft_ref.db's `meta` table — `ok_ts`, `last_ok`, `last_run`); a failed or old source also warns on the scope (`DATA: …`)
 
 ## Data and credits
 
@@ -143,6 +143,7 @@ it rolls back to the previous commit by itself. Hand edits made on the server ar
 | `NAVDATA_AUTO` / `NAVDATA_CHECK_HOURS` | 1 / 24 | check the AIP of Finland for a new AIRAC amendment (`0` = off) / how often |
 | `NAVDATA_RETRY_MIN` | 60 | after a failed AIP check, try again in this many minutes |
 | `FLIGHTLOG_DIR` / `FLIGHTLOG_DAYS` | data/flightlog / 731 | the flight log of the flight search and how many days it keeps |
+| `REGDB_MAX_AGE_DAYS` | 3 | STATUS → DATA / the scope warn when MODE-S Wind's registration databases have not been updated for this long |
 | `NAVDATA_DIR` | `adsb_radar_ui/data/navdata` | the installed AIP data (created automatically, not in git) |
 | `AIRACT_AUTO` / `AIRACT_CHECK_MIN` | 1 / 30 | check the active areas (NOTAM, AUP / UUP; `0` = off) / how often, minutes |
 | `AIRACT_DIR` / `AIRACT_KEEP_DAYS` | `adsb_radar_ui/data/airact` / 31 | the kept results of the checks (for the replay; not in git) / days kept |

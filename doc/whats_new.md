@@ -14,8 +14,8 @@ sub-bullets indented by two spaces) or plain paragraphs. **bold**, *italic* and
   - To keep the searches light: listing every flight (an empty search) covers at most 31 days at a time, and a search over more than 31 days (or ALL) needs at least 3 characters besides `*` in each word.
   - The window can be moved and resized like the others, and it remembers its place, the search words and the time choice. After an update the earlier days are added in the background within a few minutes.
   - **In the app**: ☰ → *Flight search* — the same search on a full page; tap a flight to see its track on the scope, ▶ to replay it.
-- **STATUS → DATA** shows the flight log too (*FLIGHTS*: how many flights since which day, its size).
-- **User guides 2.0** — both guides (English, 17 pages; Finnish, 19 pages) have a new FLIGHT SEARCH section, also for the app.
+- **STATUS → DATA** shows the flight log too (*FLIGHTS*: how many flights since which day, its size), and the registration databases (*REG DB*: BaseStation.sqb and the tar1090-db copy that MODE-S Wind updates every morning — how many aircraft, when last updated). If a database is missing, MODE-S Wind's update failed or the data are more than 3 days old, the scope's top line warns too (`DATA: REG DATABASE OLD`).
+- **User guides 2.1** — both guides (English and Finnish, 18 pages each) have a new FLIGHT SEARCH section, also for the app.
 
 ## v.07112026 — User guide in Finnish, data alarm
 

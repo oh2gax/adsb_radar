@@ -219,9 +219,23 @@ const rpfCb = document.getElementById('rpfOn');
 if(rpfCb){ rpfCb.checked = rpfOn; rpfCb.onchange = () => { rpfOn = rpfCb.checked; localStorage.setItem('rpfOn', rpfOn ? '1' : '0'); if(rpfOn && Date.now() - rpfAt > 3600e3) fetchRpf(); requestDraw(); }; }
 if(rpfOn) fetchRpf();
 setInterval(() => { if(rpfOn && Date.now() - rpfAt > 6 * 3600e3) fetchRpf(); }, 600e3);
+// the lists' downloads: an alarm on the scope only while RPF or MGF is on (/api/rpf/state)
+let flagAlarm = '';
+async function fetchFlagState(){
+  if(!(rpfOn || mgfOn)){ if(flagAlarm){ flagAlarm = ''; requestDraw(); } return; }
+  try {
+    const j = await (await fetch('/api/rpf/state', {cache: 'no-store'})).json();
+    const a = j.e ? 'FLAG LIST CHECK FAILED' : j.old ? 'FLAG LIST OLD' : '';
+    if(a !== flagAlarm){ flagAlarm = a; requestDraw(); }
+  } catch(_) {}
+}
+setInterval(fetchFlagState, 600e3);
+if(rpfCb) rpfCb.addEventListener('change', fetchFlagState);
 const mgfCb = document.getElementById('mgfOn');
 if(mgfCb){ mgfCb.checked = mgfOn; mgfCb.onchange = () => { mgfOn = mgfCb.checked; localStorage.setItem('mgfOn', mgfOn ? '1' : '0'); if(mgfOn && Date.now() - mgfAt > 3600e3) fetchMgf(); requestDraw(); }; }
 if(mgfOn) fetchMgf();
+if(mgfCb) mgfCb.addEventListener('change', fetchFlagState);
+fetchFlagState();
 setInterval(() => { if(mgfOn && Date.now() - mgfAt > 6 * 3600e3) fetchMgf(); }, 600e3);
 
 if(trailLenSel) trailLenSel.value = String(trailLenSec);
@@ -1588,12 +1602,13 @@ function drawScope(){
   }
   // a failed / overdue data download (datastatus.js; the details in STATUS → DATA): an alarm, so red.
   // On the Range line when it fits (the zoom buttons are under it), else on a line of its own.
-  if(window.radarDataAlarm){
+  const dAlarm = flagAlarm ? (window.radarDataAlarm ? window.radarDataAlarm + ' · ' + flagAlarm : 'DATA: ' + flagAlarm) : window.radarDataAlarm;
+  if(dAlarm){
     const red = actRed(), x1 = 10 + ctx.measureText(`Range: 0 – ${fmtRange(rangeNm)} NM`).width + 24;
     ctx.font = (red ? 'bold ' : '') + '12px ui-monospace, monospace';
-    const fits = x1 + ctx.measureText(window.radarDataAlarm).width < w - 60;
+    const fits = x1 + ctx.measureText(dAlarm).width < w - 60;
     if(red) setFill(red);
-    ctx.fillText(window.radarDataAlarm, fits ? x1 : 10, fits ? 8 : ((solo || icaoRanges.n) ? 40 : 24));
+    ctx.fillText(dAlarm, fits ? x1 : 10, fits ? 8 : ((solo || icaoRanges.n) ? 40 : 24));
     ctx.font = '12px ui-monospace, monospace'; setFill(colors.text);
   }
 

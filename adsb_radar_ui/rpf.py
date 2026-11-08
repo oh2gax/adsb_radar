@@ -20,6 +20,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("RPF_DIR", os.path.join(BASE_DIR, "data", "rpf"))
 OUT = os.path.join(OUT_DIR, "rpf.json")
 OUT_MGF = os.path.join(OUT_DIR, "mgf.json")
+OUT_OK = os.path.join(OUT_DIR, "ok.json")       # the last check with no failed source: {"ok": epoch}
+LAST_ERRORS = []                                # the sources that failed in the last update()
 SOURCES = {
     "pad": "https://raw.githubusercontent.com/sdr-enthusiasts/plane-alert-db/main/plane-alert-db.csv",
     "t1db": "https://github.com/wiedehopf/tar1090-db/raw/refs/heads/csv/aircraft.csv.gz",
@@ -109,8 +111,16 @@ def update(force=False, log=None):
         got = True
         if log:
             log(f"[rpf] {key}: {len(sets[key])}")
+    LAST_ERRORS[:] = errors
     if errors and not got and not sets:
         raise RuntimeError("; ".join(errors))
+    if not errors:
+        try:
+            os.makedirs(OUT_DIR, exist_ok=True)
+            with open(OUT_OK, "w", encoding="utf-8") as f:
+                json.dump({"ok": int(time.time())}, f)
+        except OSError:
+            pass
     if not got and old.get("hex") and os.path.exists(OUT_MGF):
         return False, f"no change ({old.get('n', 0)})" + (" · " + "; ".join(errors) if errors else "")
     every = {}
@@ -138,6 +148,16 @@ def current():
     """{updated, n, hex} of the installed list, or None."""
     d = _load()
     return {"updated": d.get("updated"), "n": d.get("n", 0), "hex": d.get("hex", []), "cat": d.get("cat", {})} if d else None
+
+
+def last_ok():
+    """When a check last succeeded with every source (ok.json, else the list's own time)."""
+    try:
+        with open(OUT_OK, encoding="utf-8") as f:
+            return json.load(f).get("ok")
+    except Exception:
+        d = _load()
+        return d.get("updated") if d else None
 
 
 def current_mgf():

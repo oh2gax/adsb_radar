@@ -156,6 +156,63 @@ _bs_db = _ReadOnlyDb("BaseStation.sqb", REG_DB_PATH)
 _ref_db = _ReadOnlyDb("aircraft_ref.db", REF_DB_PATH)
 
 
+REGDB_MAX_AGE_DAYS = float(os.environ.get("REGDB_MAX_AGE_DAYS", "3"))
+_regdb_st = {"t": 0.0, "v": None, "bs_n": (None, None)}
+
+
+def _regdb_status():
+    """For STATUS -> DATA: BaseStation.sqb (aircraft) and aircraft_ref.db (aircraft, MODE-S Wind's last
+    successful update: meta ok_ts / last_ok / last_run), checked at most once a minute. error: a file
+    missing or unreadable, or MODE-S Wind's last update failed; old: no successful update for
+    REGDB_MAX_AGE_DAYS days."""
+    now = time.time()
+    if _regdb_st["v"] is not None and now - _regdb_st["t"] < 60:
+        return _regdb_st["v"]
+    out = {"bs_n": None, "ref_n": None, "ok_ts": None, "error": None, "old": False, "update_failed": False,
+           "max_age_days": REGDB_MAX_AGE_DAYS}
+    errs = []
+    with _reg_lock:
+        conn = _reg_connect()
+        ref = _ref_db.conn
+        if REG_DB_PATH:
+            if conn is None:
+                errs.append("BaseStation.sqb " + ("cannot be opened" if os.path.exists(REG_DB_PATH) else "not found"))
+            else:
+                try:
+                    key = _bs_db.mtime
+                    if _regdb_st["bs_n"][0] != key:
+                        _regdb_st["bs_n"] = (key, conn.execute("SELECT COUNT(*) FROM Aircraft").fetchone()[0])
+                    out["bs_n"] = _regdb_st["bs_n"][1]
+                except Exception as e:
+                    errs.append(f"BaseStation.sqb: {e}")
+        if REF_DB_PATH:
+            if ref is None:
+                errs.append("aircraft_ref.db " + ("cannot be opened" if os.path.exists(REF_DB_PATH) else "not found"))
+            else:
+                try:
+                    try:
+                        meta = dict(ref.execute("SELECT key, value FROM meta").fetchall())
+                    except sqlite3.Error:
+                        meta = {}
+                    n = meta.get("ac_entries")
+                    out["ref_n"] = int(n) if n else ref.execute("SELECT COUNT(*) FROM ac").fetchone()[0]
+                    out["ok_ts"] = float(meta.get("ok_ts") or 0) or _ref_db.mtime
+                    if meta.get("last_ok") == "0":
+                        try:
+                            last = json.loads(meta.get("last_run") or "{}")
+                        except ValueError:
+                            last = {}
+                        out["update_failed"] = True
+                        errs.append("MODE-S Wind: " + ("; ".join(last.get("errors") or [])[:160] or "the last update failed"))
+                except Exception as e:
+                    errs.append(f"aircraft_ref.db: {e}")
+    if out["ok_ts"] and now - out["ok_ts"] > REGDB_MAX_AGE_DAYS * 86400:
+        out["old"] = True
+    out["error"] = "; ".join(errs)[:300] or None
+    _regdb_st.update(t=now, v=out)
+    return out
+
+
 def _reg_connect():
     """Open/check both databases; clear the cache if either changed. Returns the BaseStation connection."""
     conn = _bs_db.get()
@@ -1590,12 +1647,12 @@ def _rpf_keeper():
             if changed or not _rpf["list"] or not _rpf["mgf"]:
                 _rpf["list"] = rpf.current()
                 _rpf["mgf"] = rpf.current_mgf()
-            _rpf["error"] = None
+            _rpf["error"] = "; ".join(rpf.LAST_ERRORS)[:200] or None     # one source failed: the other's part is used
             print(f"[rpf] {msg}", file=sys.stderr)
         except Exception as e:                        # keep the old list
             _rpf["error"] = str(e)[:200]
             print(f"[rpf] check failed: {e}", file=sys.stderr)
-        time.sleep(24 * 3600)
+        time.sleep(3600 if _rpf["error"] else 24 * 3600)   # a failed check is tried again after an hour
 
 
 @app.route("/api/rpf")
@@ -1604,6 +1661,12 @@ def api_rpf():
     resp = _json_response({"updated": l.get("updated"), "hex": l.get("hex", []), "cat": l.get("cat", {})})
     resp.headers["Cache-Control"] = "public, max-age=3600"
     return resp
+
+
+@app.route("/api/rpf/state")
+def api_rpf_state():
+    ok = rpf.last_ok()
+    return jsonify({"e": bool(_rpf["error"]), "old": bool(not ok or time.time() - ok > 3 * 86400)})
 
 
 @app.route("/api/mgf")
@@ -1661,6 +1724,7 @@ def api_data_status():
                 "n": (st.get("aup") or {}).get("n"), "files": (st.get("aup") or {}).get("files") or [],
                 "error": (st.get("aup") or {}).get("error")},
         "flightlog": _flightlog.info(),
+        "regdb": _regdb_status(),
     }
     resp = _json_response(body)
     resp.headers["Cache-Control"] = "no-cache"
