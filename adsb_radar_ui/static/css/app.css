@@ -200,3 +200,4 @@ body.replay-open .app-zoom { bottom: calc(var(--rp-h, 0px) + 18px + var(--safe-b
 .fs-tbl tr[data-i]:active td, .fs-tbl tr.sel td { background: var(--ag2); }
 .fs-tbl tr.live .cs { text-decoration: underline dotted; }
 .fs-note { font-weight: 700; }
+#fsFlagSeg[hidden] { display: none !important; }
