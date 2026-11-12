@@ -8,8 +8,8 @@ The user guides listed in the **USER GUIDES** tab of the What's new window (app_
 
 ## RADAR user guide
 file: RADAR_User_Guide.pdf
-version: 2.2
-date: 2026-11-08
+version: 2.3
+date: 2026-11-12
 pages: 19
 
 How to use **RADAR** at radar.oh2gax.org — the air traffic around Helsinki-Vantaa as an ATC-style radar display, from the MODE-S Wind receiver in Tuusula.
@@ -22,8 +22,8 @@ How to use **RADAR** at radar.oh2gax.org — the air traffic around Helsinki-Van
 
 ## RADAR-käyttöopas (suomeksi)
 file: RADAR_Kayttoopas.pdf
-version: 2.2
-date: 2026-11-08
+version: 2.3
+date: 2026-11-12
 pages: 19
 
 The same user guide in **Finnish**. **RADAR** osoitteessa radar.oh2gax.org — Helsinki-Vantaan lentoliikenne lennonjohdon tutkanäyttönä, Tuusulan MODE-S Wind -vastaanottimesta.
