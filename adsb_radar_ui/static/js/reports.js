@@ -158,5 +158,6 @@ const WxReports = (() => {
   }
   load();
   setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
+  window.addEventListener('radar-return', () => load());              // shown again after a pause (radar.js)
   return { load, filtered, html, footer, hasNew, markSeen, opt, set, barHtml, bindBar, onChange: f => subs.push(f), count: () => filtered().length };
 })();

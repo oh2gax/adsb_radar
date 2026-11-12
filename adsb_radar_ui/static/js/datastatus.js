@@ -95,5 +95,6 @@
   }
   load();
   setInterval(load, 60000);
+  window.addEventListener('radar-return', load);          // shown again after a pause (radar.js)
   window.dataStatusReload = load;
 })();

@@ -200,7 +200,11 @@ body.replay-open .app-zoom { bottom: calc(var(--rp-h, 0px) + 18px + var(--safe-b
 .fs-tbl tr[data-i]:active td, .fs-tbl tr.sel td { background: var(--ag2); }
 .fs-tbl tr.live .cs { text-decoration: underline dotted; }
 .fs-note { font-weight: 700; }
-#fsFlagSeg[hidden] { display: none !important; }
+#fsFlagSeg[hidden], #trFlagSegM[hidden] { display: none !important; }
+/* a new version on the server (radar.js): tap = reload; bottom left on every page, under the menu; not over the replay bar */
+.app-body .ver-note { top: auto; right: auto; left: calc(8px + var(--safe-l)); bottom: calc(30px + var(--safe-b)); z-index: 25; background: var(--ag); color: var(--ak);
+  border-color: var(--ak); font-size: 12px; padding: 9px 14px; }
+.app-body.app-replay .ver-note { display: none; }
 
 /* METAR & TAF → SNOWTAM (snowtam.js) */
 .app-snow .wx-sec { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 14px 0 4px; font-size: 12px; letter-spacing: 1.5px; font-weight: 700; }

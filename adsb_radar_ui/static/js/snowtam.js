@@ -89,5 +89,6 @@ const WxSnow = (function () {
   setInterval(() => { if (!document.hidden) load(true); }, 5 * 60 * 1000);
   setInterval(() => { if (!document.hidden && (replayT() != null || (data && data.at != null))) load(); }, 15000);   // a replay moving on, or back to live
   setTimeout(() => load(true), 1500);
+  window.addEventListener('radar-return', () => load(true));          // shown again after a pause (radar.js)
   return { setIcao, load, html, footer, hasNew, markSeen, inReplay, onChange: f => subs.push(f), get icao() { return icao; } };
 })();

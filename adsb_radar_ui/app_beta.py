@@ -1021,6 +1021,7 @@ def api_aircraft():
     out = dict(_cache["data"]) if _cache["data"] is not None else {"now": now, "aircraft": []}
     out["feed_age"] = round(feed_age, 1) if feed_age is not None else None
     out["version"] = APP_VERSION
+    out["asset"] = ASSET_TAG                 # the page compares it with its own: a new version → reload (radar.js)
     if _cache["err"]:
         out["error"] = _cache["err"]
     # Short outages keep the last picture; after FEED_STALE_SECONDS the old targets are dropped
@@ -1283,7 +1284,7 @@ def api_efhk_traffic():
     key, now = (kind, hours), time.time()
     hit = _traffic_cache.get(key)
     if hit and now - hit[0] < TRAFFIC_CACHE_SEC:
-        return jsonify(hit[1])
+        return jsonify(_traffic_only(hit[1]))
     try:
         rows, note = _efhk_traffic(kind, hours)
         out = {"kind": kind, "hours": hours, "now": round(now), "rows": rows,
@@ -1294,7 +1295,17 @@ def api_efhk_traffic():
         _reg_log(f"[traffic] {msg}", "traffic")
         out = {"kind": kind, "hours": hours, "now": round(now), "rows": [], "arr": 0, "dep": 0, "error": msg}
     _traffic_cache[key] = (now, out)
-    return jsonify(out)
+    return jsonify(_traffic_only(out))
+
+
+def _traffic_only(out):
+    """?f=1: the rows of the aircraft in _flag_set() only (a copy; the cached answer stays whole)."""
+    if request.args.get("f") != "1":
+        return out
+    only = _flag_set()
+    rows = [r for r in out.get("rows") or [] if r.get("icao") in only]
+    return dict(out, rows=rows, fl=True, arr=sum(1 for r in rows if r["kind"] == "arr"),
+                dep=sum(1 for r in rows if r["kind"] == "dep"))
 
 
 # --- What's new (doc/whats_new.md) ---

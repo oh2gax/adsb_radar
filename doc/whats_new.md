@@ -7,6 +7,11 @@ Format: a version starts with `## v.DDMMYYYY — title`; under it bullets (`- `,
 sub-bullets indented by two spaces) or plain paragraphs. **bold**, *italic* and
 `code` are shown as such.
 
+## v.12112026 — Back after a pause, new versions
+
+- **Back after a pause** — when the radar is shown again after a while in the background (the installed app opened again, the browser tab brought back, the computer waking up), it refreshes at once instead of waiting for its timers: targets older than 30 seconds are removed and new ones are asked immediately, and the EFHK traffic, METAR & TAF, reports, SNOWTAM and *STATUS → DATA* are read again. A single lost answer no longer shows *Radar server not reachable* — the first request after a pause often fails while the phone's network wakes up; the message comes when two in a row are lost.
+- **New version** — when the radar has been updated on the server, a page that is still open notices it. The app reloads itself the next time it is brought to the front; if it is in use at that moment, a small button **NEW VERSION · TAP TO RELOAD** appears at the bottom left instead. On the desktop page the button (**NEW VERSION · CLICK TO RELOAD**, top right) is always used: nothing reloads by itself there.
+
 ## v.08112026 — Flight search, 2 years of flights, SNOWTAM
 
 - **SNOWTAM** — a third tab in the METAR & TAF window (and on the app's METAR & TAF page) shows the runway conditions of the window's airport, for the 24 IFR aerodromes of the Helsinki FIR (EFHK, EFOU, EFRO …): for each runway the runway condition code RWYCC per third (6 dry … 0 nil), the contaminant, coverage and depth when reported, when it was assessed and how long ago; then the remarks and the message itself. From AIS Finland's AD 2 aerodromes bulletin, checked every 30 minutes. A dot on the tab (and in the sidebar, the app's ☰) marks a SNOWTAM that has changed since you last looked; in a replay the tab shows the SNOWTAM in force at the replay time. STATUS → DATA has a *SNOWTAM* line, and a failed check warns on the scope like the other downloads.

@@ -237,6 +237,21 @@ if(mgfOn) fetchMgf();
 if(mgfCb) mgfCb.addEventListener('change', fetchFlagState);
 fetchFlagState();
 setInterval(() => { if(mgfOn && Date.now() - mgfAt > 6 * 3600e3) fetchMgf(); }, 600e3);
+// the TRAFFIC window's button (#tlFlag): only the rows flagCls() marks; there only while both are on
+let tlFlagOn = localStorage.getItem('tlFlag') === '1';
+const tlFlagBtn = document.getElementById('tlFlag');
+const tlFlagged = () => !!tlFlagBtn && rpfOn && mgfOn && tlFlagOn;
+function markTlFlag(){
+  if(!tlFlagBtn) return;
+  tlFlagBtn.hidden = !(rpfOn && mgfOn); tlFlagBtn.classList.toggle('on', tlFlagOn);
+  try{ _trafficBuildTs = 0; }catch(_){}
+  requestDraw();
+}
+if(tlFlagBtn){
+  tlFlagBtn.addEventListener('click', () => { tlFlagOn = !tlFlagOn; localStorage.setItem('tlFlag', tlFlagOn ? '1' : '0'); markTlFlag(); });
+  for(const c of [rpfCb, mgfCb]) if(c) c.addEventListener('change', markTlFlag);
+  markTlFlag();
+}
 
 if(trailLenSel) trailLenSel.value = String(trailLenSec);
 if(showSpdCb) showSpdCb.checked = showSpd;
@@ -834,8 +849,9 @@ async function fetchData(){
     const res = await fetch('/api/aircraft', {cache:'no-store'});
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json();
+    if(j.asset) checkVersion(String(j.asset));
     if(replayActive()) return;              // a replay started meanwhile: the scope shows the replay
-    lastDataOkMs = Date.now();
+    lastDataOkMs = Date.now(); dataFails = 0;
     const arr = Array.isArray(j.aircraft) ? j.aircraft : [];
     const count = ingestAircraft(arr, Date.now());
     const upd = new Date().toISOString().slice(11,19) + 'Z';
@@ -849,9 +865,11 @@ async function fetchData(){
     }
   }catch(e){
     if(replayActive()) return;
-    const down = Math.round((Date.now() - lastDataOkMs)/1000);
+    // counted from the return to the page too (cameBack), and one lost answer alone is not shown: the first
+    // request after a pause often fails while the phone's network wakes up
+    const down = Math.round((Date.now() - Math.max(lastDataOkMs, returnedAt))/1000);
     if(down > SERVER_LOST_SEC && aircraft.size){ aircraft = new Map(); acState.clear(); trails.clear(); trailLastSample.clear(); }
-    setStatus(`Radar server not reachable (${down} s)`, true);
+    if(++dataFails >= 2) setStatus(`Radar server not reachable (${down} s)`, true);
   }
 }
 // One update of the aircraft list (live: /api/aircraft every second; replay: replay.js), `now` in ms of
@@ -897,7 +915,64 @@ function ingestAircraft(arr, now){
 // forget what depends on the time (a jump in the replay, or back to live)
 function resetTimeState(){ acState.clear(); trails.clear(); trailLastSample.clear(); requestDraw(); }
 const DATA_POLL_MS = 1000;                // the server reads the feed every second too (POLL_SECONDS)
-setInterval(fetchData, DATA_POLL_MS); fetchData();
+
+// --- Coming back: the tab or the installed app is shown again, or a page the browser had frozen runs again.
+// A picture older than SERVER_LOST_SEC is dropped and the data are asked at once; 'radar-return' (detail.away
+// = ms away) tells the other scripts to refresh what they show instead of waiting for their timers. ---
+const RETURN_MIN_MS = 10000;              // shorter pauses need nothing
+let hiddenAt = document.hidden ? Date.now() : 0, shownAt = 0, returnedAt = 0, lastPollMs = Date.now(), dataFails = 0;
+function cameBack(){
+  const now = Date.now();
+  if(document.hidden || now - shownAt < 2000) return;
+  const away = Math.max(hiddenAt ? now - hiddenAt : 0, now - lastPollMs);
+  hiddenAt = 0; shownAt = now; lastPollMs = now;
+  if(newVerTag) applyNewVersion();        // a new version found earlier: the app reloads now
+  if(away < RETURN_MIN_MS) return;
+  returnedAt = now; dataFails = 0;
+  if(!replayActive() && now - lastDataOkMs > SERVER_LOST_SEC * 1000 && aircraft.size){
+    aircraft = new Map(); acState.clear(); trails.clear(); trailLastSample.clear(); requestDraw();
+  }
+  fetchData();
+  if(away > 60000){ try{ fetchQnh(); }catch(_){} }
+  try{ window.dispatchEvent(new CustomEvent('radar-return', {detail: {away}})); }catch(_){}
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden) hiddenAt = Date.now(); else cameBack(); });
+document.addEventListener('resume', cameBack);                       // a frozen page runs again (Page Lifecycle)
+window.addEventListener('pageshow', e => { if(e.persisted) cameBack(); });
+function pollTick(){
+  const now = Date.now(), gap = now - lastPollMs;
+  if(gap > RETURN_MIN_MS && !document.hidden) cameBack();            // the timers had stopped without an event
+  else { lastPollMs = now; fetchData(); }
+}
+
+// --- A new version on the server: every answer carries the server's commit tag (asset); when it differs from
+// this page's (RADAR_ASSET), the app reloads itself when it is next brought to the front - a page in use gets
+// a note to click instead, and the desktop page always the note. ---
+let newVerTag = '', verNote = null;
+function checkVersion(tag){
+  const mine = window.RADAR_ASSET || '';
+  if(!mine || tag === mine || tag === newVerTag) return;
+  newVerTag = tag;
+  applyNewVersion();
+}
+function reloadForVersion(){
+  try{ sessionStorage.setItem('verReload', newVerTag); }catch(_){}
+  location.reload();
+}
+function applyNewVersion(){
+  if(!newVerTag) return;
+  let tried = ''; try{ tried = sessionStorage.getItem('verReload') || ''; }catch(_){}
+  const auto = !!window.RADAR_APP && tried !== newVerTag;            // not twice for the same version
+  if(auto && !document.hidden && Date.now() - shownAt < 5000){ reloadForVersion(); return; }
+  if(verNote) return;
+  verNote = document.createElement('button');
+  verNote.type = 'button'; verNote.id = 'verNote'; verNote.className = 'ver-note scope-obst';
+  verNote.textContent = window.RADAR_APP ? 'NEW VERSION · TAP TO RELOAD' : 'NEW VERSION · CLICK TO RELOAD';
+  verNote.addEventListener('click', reloadForVersion);
+  document.body.appendChild(verNote);
+  requestDraw();
+}
+setInterval(pollTick, DATA_POLL_MS); fetchData();
 
 // Navaids: server returns only the points within navRangeNm of the current center
 async function fetchNavaids(){
@@ -1870,6 +1945,8 @@ if(isTypeOn() && ac.type){ infoParts.push(ac.type); } /*TYPE_AFTER_REG*/
 
   // Sort & render list
   let rows = posList.map(item => ({...item, _rowType:'pos'})).concat(noPos.map(p=>({...p, _rowType:'nopos', d:Infinity})));
+  const onlyFlag = tlFlagged();
+  if(onlyFlag) rows = rows.filter(r => flagCls(r.hex));
   function altVal(x){ const n = Number(x.alt ?? x.altNum ?? NaN); return Number.isFinite(n)? n : NaN; }
   function labelVal(x){ return String(x.label||''); }
   switch(trafficSort){
@@ -1911,7 +1988,7 @@ const lis = rows.slice(0, 200).map(function(item){
   const tlCount = document.getElementById('tlCount');
   if(tlCount){
     const nPos = rows.filter(r => r._rowType === 'pos').length;
-    const t = `${rows.length} aircraft · ${nPos} with position` + (rows.length > 200 ? ' · the first 200 shown' : '');
+    const t = `${rows.length} ${onlyFlag ? 'flagged ' : ''}aircraft · ${nPos} with position` + (rows.length > 200 ? ' · the first 200 shown' : '');
     if(tlCount.textContent !== t) tlCount.textContent = t;
   }
   const html = lis.join('');

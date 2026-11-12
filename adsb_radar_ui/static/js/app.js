@@ -290,6 +290,8 @@
     else if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  // shown again after a pause (radar.js): the open page is refreshed at once
+  window.addEventListener('radar-return', () => { if (view === 'traffic') trLoad(); else if (view === 'wx') wxLoad(); });
   wake();
   document.addEventListener('click', () => { if (!wakeLock) wake(); }, { once: true });
 
@@ -305,19 +307,23 @@
   let trHours = HOURS.includes(+ls('trHours')) ? +ls('trHours') : 3;
   let trIdCol = ls('trIdCol') === 'icao' ? 'icao' : 'reg', trLast = null;
   let trSub = '', trTimer = null, trSeq = 0;
+  let trFlagOn = ls('trFlag') === '1';
+  const trFlagOk = () => !!($('rpfOn') && $('rpfOn').checked && $('mgfOn') && $('mgfOn').checked);
+  const trFlagged = () => trFlagOk() && trFlagOn;
   const hhmm = t => { const d = new Date(t * 1000); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
   const dayKey = t => new Date(t * 1000).toISOString().slice(0, 10);
   function trButtons() {
     document.querySelectorAll('#trKinds button').forEach(b => b.classList.toggle('on', b.dataset.kind === trKind));
     document.querySelectorAll('#trHours button').forEach(b => b.classList.toggle('on', +b.dataset.hours === trHours));
     document.querySelectorAll('#trIdCol button').forEach(b => b.classList.toggle('on', b.dataset.idcol === trIdCol));
+    $('trFlagSegM').hidden = !trFlagOk(); $('trFlagM').classList.toggle('on', trFlagOn);
   }
   function trRender(d) {
     const span = trHours === 24 ? '1 d' : trHours + ' h';
     trSub = RP() ? `last ${span} · ▶ = replay` : `last ${span} · tap: its track`;
-    const what = trKind === 'arr' ? 'arrivals' : trKind === 'dep' ? 'departures' : 'traffic';
+    const what = (d.fl ? 'flagged ' : '') + (trKind === 'arr' ? 'arrivals' : trKind === 'dep' ? 'departures' : 'traffic');
     $('trCountM').textContent = d.error ? '' : (trKind === 'both' ? `${d.arr} arr · ${d.dep} dep` : `${trKind === 'arr' ? d.arr : d.dep} ${what}`) +
-      ` · last ${span}` + (d.note ? ' · radar only' : '');
+      ` · last ${span}` + (d.note ? ' · radar only' : '') + (d.fl && trKind === 'both' ? ' · flagged' : '');
     const body = $('trBodyM');
     if (d.error) { body.innerHTML = `<p class="app-none">${esc(d.error)}</p>`; return; }
     const rows = d.rows || [];
@@ -346,11 +352,17 @@
     trTimer = setInterval(() => { if (view === 'traffic' && !document.hidden) trLoad(); }, 60000);
     const my = ++trSeq;
     try {
-      const d = await (await fetch(`/api/efhk_traffic?kind=${trKind}&hours=${trHours}`, { cache: 'no-store' })).json();
+      const d = await (await fetch(`/api/efhk_traffic?kind=${trKind}&hours=${trHours}${trFlagged() ? '&f=1' : ''}`, { cache: 'no-store' })).json();
       if (my === trSeq) { trLast = d; trRender(d); updateBar(); }
     } catch (_) { if (my === trSeq) $('trBodyM').innerHTML = '<p class="app-none">Radar server not reachable.</p>'; }
   }
   $('trKinds').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; trKind = b.dataset.kind; ls('trKind', trKind); $('trBodyM').textContent = 'Loading…'; trLoad(); });
+  $('trFlagM').addEventListener('click', () => { trFlagOn = !trFlagOn; ls('trFlag', trFlagOn ? '1' : '0'); $('trBodyM').textContent = 'Loading…'; trLoad(); });
+  ['rpfOn', 'mgfOn'].forEach(id => { const c = $(id); if (c) c.addEventListener('change', () => {
+    const was = !!(trLast && trLast.fl);
+    trButtons();
+    if (view === 'traffic' && was !== trFlagged()) trLoad();
+  }); });
   $('trIdCol').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; trIdCol = b.dataset.idcol; ls('trIdCol', trIdCol); trButtons(); if (trLast) trRender(trLast); });
   $('trHours').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; trHours = +b.dataset.hours; ls('trHours', String(trHours)); $('trBodyM').textContent = 'Loading…'; trLoad(); });
   $('trBodyM').addEventListener('click', async e => {

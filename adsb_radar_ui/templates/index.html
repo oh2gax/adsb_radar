@@ -37,7 +37,7 @@
       <div id="trWindow" class="atc-window tr-window scope-obst" role="dialog" aria-label="EFHK traffic" hidden>
         <div class="wn-head tr-head" title="Drag to move; resize from the lower-right corner"><span>EFHK TRAFFIC</span><button id="trClose" class="wn-close" type="button" title="Close">&times;</button></div>
         <div class="tr-bar">
-          <span class="tr-seg"><button type="button" data-kind="arr" title="Arrivals">ARR</button><button type="button" data-kind="dep" title="Departures">DEP</button><button type="button" data-kind="both" title="Arrivals and departures">BOTH</button></span>
+          <span class="tr-seg"><button type="button" data-kind="arr" title="Arrivals">ARR</button><button type="button" data-kind="dep" title="Departures">DEP</button><button type="button" data-kind="both" title="Arrivals and departures">BOTH</button></span><span class="tr-seg" id="trFlagSeg" hidden><button type="button" id="trFlag">FLAGGED</button></span>
           <span class="tr-seg"><button type="button" data-hours="1">1h</button><button type="button" data-hours="3">3h</button><button type="button" data-hours="6">6h</button><button type="button" data-hours="12">12h</button><button type="button" data-hours="24">1d</button></span>
           <span class="tr-seg" title="The column after the callsign: the registration or the ICAO24 code"><button type="button" data-idcol="reg">REG</button><button type="button" data-idcol="icao">ICAO24</button></span>
         </div>
@@ -58,7 +58,7 @@
         <div id="fsBody" class="wn-body tr-body"><p class="wx-none">Loading…</p></div>
       </div>
       <div id="tlWindow" class="atc-window tl-window scope-obst" role="dialog" aria-label="Traffic" hidden>
-        <div class="wn-head tl-head" title="Drag to move; resize from the lower-right corner"><span>TRAFFIC</span><span class="tl-hbtns"><button id="copyTrafficBtn" class="wn-close tl-copy" type="button" title="Copy the list as text">Copy</button><button id="tlClose" class="wn-close" type="button" title="Close">&times;</button></span></div>
+        <div class="wn-head tl-head" title="Drag to move; resize from the lower-right corner"><span>TRAFFIC</span><span class="tl-hbtns"><button id="tlFlag" class="wn-close tl-copy" type="button" hidden>FLAGGED</button><button id="copyTrafficBtn" class="wn-close tl-copy" type="button" title="Copy the list as text">Copy</button><button id="tlClose" class="wn-close" type="button" title="Close">&times;</button></span></div>
         <div id="tlCount" class="tl-count"></div>
         <div class="wn-body tl-body">
           <table class="tl-table">

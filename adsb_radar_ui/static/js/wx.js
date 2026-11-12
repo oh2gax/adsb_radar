@@ -139,6 +139,7 @@
     }
     else aw.hide();
   }
+  window.addEventListener('radar-return', () => { if (on) { load(); if (tab === 'rep' && R) R.load(); } });   // shown again after a pause
   function apply() {
     const v = (inp.value || '').trim().toUpperCase();
     if (!ICAO_RE.test(v)) { inp.classList.add('invalid'); return; }

@@ -22,6 +22,11 @@
   let idCol = ls('trIdCol') === 'icao' ? 'icao' : 'reg';
   let on = ls('trOn') === '1';
   let timer = null, liveTimer = null, seq = 0;
+  let flagOn = ls('trFlag') === '1';
+  const rpfCb = document.getElementById('rpfOn'), mgfCb = document.getElementById('mgfOn');
+  const flagSeg = document.getElementById('trFlagSeg'), flagBtn = document.getElementById('trFlag');
+  const flagOk = () => !!(flagSeg && rpfCb && rpfCb.checked && mgfCb && mgfCb.checked);
+  const flagged = () => flagOk() && flagOn;
   const aw = AtcWindow.make(win, { key: 'trGeom', head: win.querySelector('.wn-head') });
   const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pad = n => String(n).padStart(2, '0');
@@ -34,16 +39,18 @@
     win.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
     win.querySelectorAll('[data-hours]').forEach(b => b.classList.toggle('on', +b.dataset.hours === hours));
     win.querySelectorAll('[data-idcol]').forEach(b => b.classList.toggle('on', b.dataset.idcol === idCol));
+    if (flagSeg) { flagSeg.hidden = !flagOk(); flagBtn.classList.toggle('on', flagOn); }
   }
   let lastData = null;
 
   function render(d) {
-    const what = kind === 'arr' ? 'arrivals' : kind === 'dep' ? 'departures' : 'traffic';
+    const what = (d.fl ? 'flagged ' : '') + (kind === 'arr' ? 'arrivals' : kind === 'dep' ? 'departures' : 'traffic');
     const span = hours === 24 ? '1 d' : hours + ' h';
     count.textContent = d.error ? '' : kind === 'both' ? `${d.arr} arr · ${d.dep} dep · last ${span}`
       : `${kind === 'arr' ? d.arr : d.dep} ${what} · last ${span}`;
     count.title = d.note ? d.note + ' – only the radar\'s own detection is shown' : '';
     if (d.note && !d.error) count.textContent += ' · radar only';
+    if (d.fl && !d.error && kind === 'both') count.textContent += ' · flagged';
     if (d.error) { body.innerHTML = `<p class="wx-none">${esc(d.error)}</p>`; return; }
     const rows = d.rows || [];
     if (!rows.length) { body.innerHTML = `<p class="wx-none">No ${what} in the last ${span}.</p>`; return; }
@@ -111,7 +118,7 @@
     if (!on) return;
     const my = ++seq;
     try {
-      const r = await fetch(`/api/efhk_traffic?kind=${kind}&hours=${hours}`, { cache: 'no-store' });
+      const r = await fetch(`/api/efhk_traffic?kind=${kind}&hours=${hours}${flagged() ? '&f=1' : ''}`, { cache: 'no-store' });
       const d = await r.json();
       if (my === seq) { delete count.dataset.keep; lastData = d; render(d); }
     } catch (_) {
@@ -129,6 +136,15 @@
     hours = +b.dataset.hours; ls('trHours', String(hours)); markButtons(); body.textContent = 'Loading…'; load();
   }));
 
+  if (flagSeg) {
+    flagBtn.addEventListener('click', () => { flagOn = !flagOn; ls('trFlag', flagOn ? '1' : '0'); markButtons(); body.textContent = 'Loading…'; load(); });
+    [rpfCb, mgfCb].forEach(c => { if (c) c.addEventListener('change', () => {
+      const was = !!(lastData && lastData.fl);
+      markButtons();
+      if (on && was !== flagged()) load();
+    }); });
+  }
+
   function setOn(v) {
     on = v; cb.checked = v; ls('trOn', v ? '1' : '0');
     clearInterval(timer); clearInterval(liveTimer); timer = liveTimer = null;
@@ -139,6 +155,7 @@
     } else aw.hide();
   }
   cb.addEventListener('change', () => setOn(cb.checked));
+  window.addEventListener('radar-return', () => { if (on) load(); });      // shown again after a pause (radar.js)
   document.getElementById('trClose').addEventListener('click', () => setOn(false));
   markButtons();
   setOn(on);
