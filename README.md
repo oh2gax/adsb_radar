@@ -3,8 +3,6 @@
 A lightweight web radar display for ADS-B / MLAT traffic, written in Python (Flask) and
 plain JavaScript (canvas). © Otso Laakso / OH2GAX.
 
-Live: https://radar.oh2gax.org
-
 ```
 MODE-S Wind TCP feed (127.0.0.1:31009) → Flask backend (app_beta.py) → /api/* → browser radar (radar.js)
 ```
@@ -94,8 +92,7 @@ The same text is in the ABOUT tab of the What's new window (`doc/about.md`).
 
 ## Running on the AWS server
 
-The app runs as the systemd service `adsb-radar` on 127.0.0.1:5300 behind nginx
-(`radar.oh2gax.org`), from `/home/ubuntu/adsb_radar`. See `deploy/adsb-radar.service`.
+The app runs as the systemd service `adsb-radar` on 127.0.0.1:5300 behind nginx, from `/home/ubuntu/adsb_radar`. See `deploy/adsb-radar.service`.
 
 ### Updating from GitHub — `update.sh`
 
